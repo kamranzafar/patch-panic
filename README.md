@@ -207,7 +207,7 @@ The builds come from GitHub Actions (`.github/workflows/build.yml`):
 
 - **Push a version tag** to build and publish a release:
   update `__version__` in `patch_panic/__init__.py`, commit, then
-  `git tag v1.2.0 && git push origin v1.2.0`. The workflow checks that the tag
+  `git tag v1.3.0 && git push origin v1.3.0`. The workflow checks that the tag
   matches the version, runs the tests, builds for Windows, macOS (Apple Silicon
   and Intel) and Linux, launch-tests each build, and attaches them to the release.
   Linux is built inside Debian 11 so it also runs on older distributions.
