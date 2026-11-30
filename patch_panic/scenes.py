@@ -37,6 +37,7 @@ from . import __version__
 from .config import (BLOAT, COPYRIGHT, GAME_OVER_CLICK_DELAY, INITIALS_LENGTH, LEVEL_DONE_CLICK_DELAY, TITLE, WIDTH, Color,
                      Difficulty, GameMode)
 from .entities import Computer, Gremlin, GremlinState
+from .music import Mood, play_mood
 from .render import Renderer
 from .run import Run
 from .settings import Action
@@ -84,6 +85,16 @@ class Scene:
 
     def on_focus_lost(self) -> None:
         """The window lost focus (e.g. the player switched apps)."""
+
+    @property
+    def music_mood(self) -> Mood:
+        """Which arrangement of the background music fits this screen."""
+        return Mood.MENU
+
+    @property
+    def music_paused(self) -> bool:
+        """True to play the music quietly (the game is paused)."""
+        return False
 
     def on_exit(self) -> None:
         """Called when the app switches to another scene."""
@@ -133,6 +144,9 @@ class MenuScene(Scene):
     def draw_buttons(self, renderer: Renderer) -> None:
         for button in self.buttons:
             renderer.draw_button(button.rect, button.label(), button.hot, button.selected())
+
+
+QUIT_DIALOG_BUTTONS_Y = 364  # inside the four-line panel drawn by Renderer.draw_panel
 
 
 def button_row(count: int, width: int, gap: int, y: int, height: int) -> list[tuple[int, int, int, int]]:
@@ -206,7 +220,7 @@ class TitleScene(MenuScene):
         renderer.text(f"High score: {self.app.save.best}      Difficulty: {settings.difficulty.label}",
                       f.normal, Color.YELLOW, (WIDTH // 2, 560))
         keys = "   ".join(f"{settings.key_name(a)} {a.label.lower()}" for a in Action)
-        renderer.text(f"{keys}   Esc quit", f.small, Color.GREY, (WIDTH // 2, 592))
+        renderer.text(f"{keys}   -/+ music   Esc quit", f.small, Color.GREY, (WIDTH // 2, 592))
         renderer.text(f"v{__version__}   {COPYRIGHT}", f.small, Color.GREY, (WIDTH // 2, 620), shadow=False)
 
 
@@ -221,12 +235,15 @@ class SettingsScene(MenuScene):
             (lambda: f"Screen shake: {on_off(settings.screen_shake)}", lambda: self._toggle("screen_shake")),
             (lambda: f"Pause when window loses focus: {on_off(settings.auto_pause)}",
              lambda: self._toggle("auto_pause")),
+            (lambda: f"Music: {on_off(settings.music)}", lambda: self._toggle("music")),
+            (lambda: f"<   Music volume: {settings.music_volume}%   >", lambda: None),
         ]
         for action in Action:
             rows.append((lambda a=action: self._key_label(a), lambda a=action: self._start_rebind(a)))
         rows.append((lambda: "Back", self._close))
-        for i, (label, callback) in enumerate(rows):
-            self.add_button(((WIDTH - 460) // 2, 120 + i * 58, 460, 46), label, callback)
+        buttons = [self.add_button(((WIDTH - 460) // 2, 110 + i * 51, 460, 42), label, callback)
+                   for i, (label, callback) in enumerate(rows)]
+        self.volume_button = buttons[5]
 
     @property
     def captures_keys(self) -> bool:
@@ -245,6 +262,10 @@ class SettingsScene(MenuScene):
         setattr(self.app.settings, name, not getattr(self.app.settings, name))
         self.app.save_settings()
 
+    def _change_volume(self, steps: int) -> None:
+        self.app.settings.change_music_volume(steps)
+        self.app.save_settings()
+
     def _start_rebind(self, action: Action) -> None:
         self.rebinding = action
 
@@ -260,14 +281,20 @@ class SettingsScene(MenuScene):
             self.rebinding = None
         elif is_key(event, pygame.K_ESCAPE):
             self._close()
+        elif is_key(event, pygame.K_LEFT, pygame.K_RIGHT):
+            self._change_volume(1 if event.key == pygame.K_RIGHT else -1)
+        elif is_left_click(event) and self.volume_button.rect.collidepoint(event.pos):
+            self._change_volume(1 if event.pos[0] >= self.volume_button.rect.centerx else -1)
         else:
             self.rebinding = None
             super().handle_event(event)
 
     def draw(self, renderer, t):
         renderer.draw_floor()
-        renderer.text("Settings", renderer.fonts.medium, Color.YELLOW, (WIDTH // 2, 70))
+        renderer.text("Settings", renderer.fonts.medium, Color.YELLOW, (WIDTH // 2, 62))
         self.draw_buttons(renderer)
+        renderer.text("Music volume: click either half of its button, press Left / Right, or - / + any time",
+                      renderer.fonts.small, Color.WHITE, (WIDTH // 2, 625))
 
 
 class LeaderboardScene(MenuScene):
@@ -333,15 +360,56 @@ class PlayScene(Scene):
         self.run = run
         self.world = self.make_world(level, score, safety)
         self.paused = False
+        self.confirming_quit = False  # the "quit to title?" dialog is open
+        quit_rect, resume_rect = button_row(2, 180, 24, QUIT_DIALOG_BUTTONS_Y, 44)
+        self.quit_button = Button(pygame.Rect(quit_rect), lambda: self.QUIT_LABEL, lambda: self.quit_run())
+        self.resume_button = Button(pygame.Rect(resume_rect), lambda: "Resume (Esc)", self._resume)
         app.effects.clear()
 
     def make_world(self, level: int, score: int, safety: int) -> World:
         run = self.run
         return World(level, score, self.app.bus, run.level_rng(level), run.level_config(level), safety)
 
+    @property
+    def frozen(self) -> bool:
+        """True while the game is stopped: paused, or asking whether to quit."""
+        return self.paused or self.confirming_quit
+
+    QUIT_LABEL = "End run (Y)"
+    QUIT_LINES = ["END THIS RUN?", "Your score still goes on", "the leaderboard.", ""]
+
+    def quit_run(self) -> None:
+        """End the run as if it was lost: game over screen, and the leaderboard if it qualifies."""
+        self.confirming_quit = False
+        self.world.end_run()
+        self.on_failed()
+
+    @property
+    def quit_needs_confirm(self) -> bool:
+        """Esc asks first when there is a run to lose."""
+        return True
+
+    def _resume(self) -> None:
+        self.confirming_quit = False
+
+    def _handle_quit_dialog(self, event) -> None:
+        if is_key(event, pygame.K_y, pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.quit_button.action()
+        elif is_key(event, pygame.K_ESCAPE, pygame.K_n):
+            self.resume_button.action()
+        elif is_left_click(event):
+            for button in (self.quit_button, self.resume_button):
+                if button.rect.collidepoint(event.pos):
+                    button.action()
+
     def handle_event(self, event):
-        if is_key(event, pygame.K_ESCAPE):
-            self.app.show_title()
+        if self.confirming_quit:
+            self._handle_quit_dialog(event)
+        elif is_key(event, pygame.K_ESCAPE):
+            if self.quit_needs_confirm:
+                self.confirming_quit = True
+            else:
+                self.app.show_title()
         elif self.app.settings.is_action(event, Action.PAUSE):
             self.paused = not self.paused
         elif is_left_click(event):
@@ -358,7 +426,7 @@ class PlayScene(Scene):
 
     def update(self, dt):
         super().update(dt)
-        if self.paused or self.app.effects.hitstop > 0:
+        if self.frozen or self.app.effects.hitstop > 0:
             return
         self.world.update(dt)
         if self.world.outcome is Outcome.CLEARED:
@@ -385,12 +453,25 @@ class PlayScene(Scene):
     def draw(self, renderer, t):
         renderer.draw_world(self.world, self.app.effects, t)
         renderer.draw_hud(self.world, self.app.save.best, self.app.sounds.muted, self.hud_tags())
-        if self.paused:
+        if self.confirming_quit:
+            renderer.draw_panel(self.QUIT_LINES)
+            for button in (self.quit_button, self.resume_button):
+                renderer.draw_button(button.rect, button.label(), button.hot)
+        elif self.paused:
             key = self.app.settings.key_name(Action.PAUSE)
             renderer.draw_panel(["PAUSED", "", f"Press {key} or click to resume"])
 
     def dragging_kind(self):
         return self.world.dragging.kind if self.world.dragging else None
+
+    @property
+    def music_mood(self) -> Mood:
+        world = self.world
+        return play_mood(world.level, world.clean_count, world.required_clean)
+
+    @property
+    def music_paused(self) -> bool:
+        return self.frozen
 
 
 class ResultScene(Scene):
@@ -443,6 +524,7 @@ class InitialsScene(ResultScene):
     """Arcade-style name entry for a score that makes the leaderboard."""
 
     CLICK_DELAY = GAME_OVER_CLICK_DELAY
+    music_mood = Mood.SILENT  # let the game-over jingle play on its own
 
     def __init__(self, app: App, world: World, run: Run) -> None:
         super().__init__(app, world, run)
@@ -487,6 +569,7 @@ class InitialsScene(ResultScene):
 
 class GameOverScene(ResultScene):
     CLICK_DELAY = GAME_OVER_CLICK_DELAY
+    music_mood = Mood.SILENT
 
     def __init__(self, app: App, world: World, run: Run, new_high: bool) -> None:
         super().__init__(app, world, run)
@@ -496,8 +579,11 @@ class GameOverScene(ResultScene):
         self.app.show_title()
 
     def panel_lines(self):
-        lines = ["SYSTEM FAILURE", "Too many machines are running BloatOS.",
-                 f"Final score: {self.world.score}  (level {self.world.level})"]
+        if self.world.outcome is Outcome.QUIT:
+            lines = ["RUN ENDED", "You stopped the run."]
+        else:
+            lines = ["SYSTEM FAILURE", "Too many machines are running BloatOS."]
+        lines.append(f"Final score: {self.world.score}  (level {self.world.level})")
         if self.new_high:
             lines.append("New high score!")
         lines += self.app.stats.summary_lines()

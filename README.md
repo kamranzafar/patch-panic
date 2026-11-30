@@ -60,10 +60,17 @@ Each kind of gremlin has its own colour, and new kinds join in as the levels go 
   from a surge that gets through (reboot and ejected OS), grab the patch.
 
 Settings also has a colourblind mode (a shape on every OS disk and stripe),
-screen shake, pausing when the window loses focus, and rebindable keys.
+screen shake, pausing when the window loses focus, background music on/off and
+its volume (click either half of the button, or press Left / Right), and
+rebindable keys.
+
+The background music is a chiptune played live, note by note, so it follows the
+game: calm on the menus, drums once a level starts, busier from level 7, and
+faster when one more lost machine would end the level. It drops right down
+while paused.
 
 Runs on macOS, Windows and Linux. Graphics are pixel-art sprites (see below);
-sound effects are synthesised at startup.
+sound effects and music are synthesised at startup (no audio files).
 
 ## Run
 
@@ -85,10 +92,11 @@ python3 -m venv .venv
 |--------------|-------------------------------------------|
 | Left click   | Swat a gremlin / zap a surge / drag a disk |
 | P            | Pause (rebindable)                        |
-| M            | Mute (rebindable)                         |
+| M            | Mute sound and music (rebindable)         |
 | F / F11      | Toggle fullscreen (F is rebindable)       |
 | 1 – 5        | Title menu: Classic, Daily, Tutorial, Scores, Settings |
-| Esc          | Back to title (quit from title)           |
+| - / +        | Music volume down / up (when music is on) |
+| Esc          | In a game: pause and ask whether to end the run (Y / Enter ends it and its score still counts for the leaderboard; Esc / N resumes). Elsewhere: back to title (quit from title) |
 
 ## Scoring
 
@@ -120,6 +128,8 @@ patch_panic/
                                                                           (Strategy pattern)
   events.py        EventBus + Event enum                                  (Observer pattern)
   audio.py         Synthesised sounds, subscribed to game events
+  music.py         Background music: song data, Sequencer (note timing, no audio) and
+                   MusicPlayer (synthesised instruments on reserved mixer channels)
   effects.py       Particles, popups, banner, shake, hit-stop, subscribed to game events
   stats.py         RunStats: per-game numbers, subscribed to game events
   achievements.py  Achievement list + tracker, subscribed to game events
@@ -197,7 +207,7 @@ The builds come from GitHub Actions (`.github/workflows/build.yml`):
 
 - **Push a version tag** to build and publish a release:
   update `__version__` in `patch_panic/__init__.py`, commit, then
-  `git tag v1.2.0 && git push origin v1.2.0`. The workflow checks that the tag
+  `git tag v1.3.0 && git push origin v1.3.0`. The workflow checks that the tag
   matches the version, runs the tests, builds for Windows, macOS (Apple Silicon
   and Intel) and Linux, launch-tests each build, and attaches them to the release.
   Linux is built inside Debian 11 so it also runs on older distributions.

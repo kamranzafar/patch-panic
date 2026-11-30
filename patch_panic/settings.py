@@ -22,6 +22,7 @@ fall back to the defaults instead of failing.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -49,12 +50,23 @@ DEFAULT_KEYS: dict[Action, int] = {
 }
 
 
+DEFAULT_MUSIC_VOLUME = 60
+MUSIC_VOLUME_STEP = 10
+
+
+def clamp_volume(volume: int) -> int:
+    """Snap to a whole step between 0 and 100 %."""
+    return max(0, min(100, round(volume / MUSIC_VOLUME_STEP) * MUSIC_VOLUME_STEP))
+
+
 @dataclass
 class Settings:
     difficulty: Difficulty = Difficulty.NORMAL
     colourblind: bool = False
     screen_shake: bool = True
     auto_pause: bool = True
+    music: bool = True
+    music_volume: int = DEFAULT_MUSIC_VOLUME  # percent, in MUSIC_VOLUME_STEP steps
     keys: dict[Action, int] = field(default_factory=lambda: dict(DEFAULT_KEYS))
 
     def is_action(self, event: pygame.event.Event, action: Action) -> bool:
@@ -70,12 +82,17 @@ class Settings:
                 self.keys[other] = self.keys[action]
         self.keys[action] = key
 
+    def change_music_volume(self, steps: int) -> None:
+        self.music_volume = clamp_volume(self.music_volume + steps * MUSIC_VOLUME_STEP)
+
     def to_dict(self) -> dict:
         return {
             "difficulty": self.difficulty.name,
             "colourblind": self.colourblind,
             "screen_shake": self.screen_shake,
             "auto_pause": self.auto_pause,
+            "music": self.music,
+            "music_volume": self.music_volume,
             "keys": {action.name: key for action, key in self.keys.items()},
         }
 
@@ -87,9 +104,12 @@ class Settings:
         difficulty = data.get("difficulty")
         if isinstance(difficulty, str) and difficulty in Difficulty.__members__:
             settings.difficulty = Difficulty[difficulty]
-        for name in ("colourblind", "screen_shake", "auto_pause"):
+        for name in ("colourblind", "screen_shake", "auto_pause", "music"):
             if isinstance(data.get(name), bool):
                 setattr(settings, name, data[name])
+        volume = data.get("music_volume")
+        if type(volume) in (int, float) and math.isfinite(volume):  # not bool, which is an int too
+            settings.music_volume = clamp_volume(volume)
         keys = data.get("keys")
         if isinstance(keys, dict):
             for action in Action:

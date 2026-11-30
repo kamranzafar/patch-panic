@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 from .config import BLOAT, GameMode, LevelConfig
 from .entities import Computer, Point, nearest_exit
 from .events import Event
+from .music import Mood
 from .run import Run
 from .scenes import PlayScene, is_left_click
 from .world import World
@@ -168,6 +169,20 @@ class TutorialScene(PlayScene):
     def make_world(self, level, score, safety):
         return World(level, score, self.app.bus, random.Random(7), LevelConfig.tutorial(), scripted=True)
 
+    QUIT_LABEL = "Leave (Y)"
+    QUIT_LINES = ["LEAVE THE TUTORIAL?", "You can start it again from", "the title screen.", ""]
+
+    @property
+    def quit_needs_confirm(self) -> bool:
+        return not self.finished
+
+    def quit_run(self) -> None:
+        self.app.show_title()  # no score or leaderboard in the tutorial
+
+    @property
+    def music_mood(self) -> Mood:
+        return Mood.PLAY  # the lessons break machines on purpose: no danger music
+
     @property
     def step(self) -> TutorialStep | None:
         return self.steps[self.index] if self.index < len(self.steps) else None
@@ -199,7 +214,7 @@ class TutorialScene(PlayScene):
 
     def update(self, dt):
         super().update(dt)
-        if self.paused or self.finished:
+        if self.frozen or self.finished:
             return
         if self.step_done:
             self.pause -= dt
@@ -221,7 +236,7 @@ class TutorialScene(PlayScene):
 
     def draw(self, renderer, t):
         super().draw(renderer, t)
-        if self.paused:
+        if self.frozen:
             return
         if self.finished:
             renderer.draw_hint(self.hint())
