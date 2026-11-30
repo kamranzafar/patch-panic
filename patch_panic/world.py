@@ -41,6 +41,7 @@ class Outcome(Enum):
     IN_PROGRESS = auto()
     CLEARED = auto()
     FAILED = auto()
+    QUIT = auto()      # the player ended the run from the pause dialog
 
 
 class World:
@@ -557,6 +558,11 @@ class World:
             self.bus.emit(Event.PERFECT_LEVEL, bonus=self.perfect_bonus)
         self.outcome = Outcome.CLEARED
         self.bus.emit(Event.LEVEL_CLEARED, bonus=self.level_bonus)
+
+    def end_run(self) -> None:
+        """The player chose to stop: the run ends here, keeping its score."""
+        self.outcome = Outcome.QUIT
+        self.bus.emit(Event.GAME_OVER, score=self.score)
 
     def _fail(self) -> None:
         self.outcome = Outcome.FAILED

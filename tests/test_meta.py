@@ -28,7 +28,7 @@ from patch_panic.stats import RunStats
 
 from patch_panic.config import COMBO_MAX, LEADERBOARD_SIZE, Difficulty, GameMode, Gremlins, LevelConfig
 from patch_panic.run import Run
-from patch_panic.settings import DEFAULT_KEYS, Action, Settings
+from patch_panic.settings import DEFAULT_KEYS, DEFAULT_MUSIC_VOLUME, Action, Settings
 from patch_panic.storage import SaveStore, ScoreEntry
 from patch_panic.world import World
 
@@ -71,16 +71,36 @@ def test_world_uses_given_config():
 
 # --- settings ---------------------------------------------------------------------------
 def test_settings_round_trip():
-    settings = Settings(Difficulty.RELAXED, colourblind=True, screen_shake=False)
+    settings = Settings(Difficulty.RELAXED, colourblind=True, screen_shake=False, music=False, music_volume=30)
     settings.keys[Action.PAUSE] = 32
     assert Settings.from_dict(json.loads(json.dumps(settings.to_dict()))) == settings
 
 
-@pytest.mark.parametrize("data", [None, [], {"difficulty": ["x"], "colourblind": "yes", "keys": {"PAUSE": True}}])
+@pytest.mark.parametrize("data", [None, [], {"difficulty": ["x"], "colourblind": "yes", "keys": {"PAUSE": True}},
+                                  {"music": "off", "music_volume": True}, {"music_volume": "loud"},
+                                  {"music_volume": float("nan")}])
 def test_settings_ignore_bad_values(data):
     settings = Settings.from_dict(data)
     assert settings == Settings()
     assert settings.keys == DEFAULT_KEYS
+
+
+def test_older_settings_get_music_on():
+    settings = Settings.from_dict({"colourblind": True})
+    assert settings.music and settings.music_volume == DEFAULT_MUSIC_VOLUME
+
+
+@pytest.mark.parametrize("stored, expected", [(150, 100), (-5, 0), (37, 40), (55.0, 60)])
+def test_music_volume_snaps_to_a_step(stored, expected):
+    assert Settings.from_dict({"music_volume": stored}).music_volume == expected
+
+
+def test_music_volume_stays_in_range():
+    settings = Settings(music_volume=90)
+    settings.change_music_volume(+3)
+    assert settings.music_volume == 100
+    settings.change_music_volume(-15)
+    assert settings.music_volume == 0
 
 
 # --- save file -------------------------------------------------------------------------

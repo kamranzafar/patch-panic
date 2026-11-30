@@ -349,6 +349,15 @@ class Renderer:
         pygame.draw.rect(self.surface, Color.YELLOW, back, 2, border_radius=10)
         self.surface.blit(image, rect)
 
+    def draw_toast(self, text: str) -> None:
+        """A short notice in the top-right corner, under the HUD."""
+        image = self.fonts.small.render(text, True, Color.WHITE)
+        rect = image.get_rect(topright=(WIDTH - 18, HUD_HEIGHT + 14))
+        back = rect.inflate(20, 12)
+        pygame.draw.rect(self.surface, Color.HUD_BG, back, border_radius=8)
+        pygame.draw.rect(self.surface, Color.YELLOW, back, 2, border_radius=8)
+        self.surface.blit(image, rect)
+
     def draw_panel(self, lines: list[str]) -> None:
         shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 150))
