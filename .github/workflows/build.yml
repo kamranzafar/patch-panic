@@ -1,9 +1,11 @@
 # Builds standalone executables for Windows, macOS (Apple Silicon and Intel)
-# and Linux with PyInstaller. The build steps themselves live in
-# tools/build_executable.sh so they're identical locally and in CI.
+# and Linux with PyInstaller, plus the Python wheel and sdist. The executable
+# build steps live in tools/build_executable.sh so they're identical locally
+# and in CI.
 #
-# - Pushing a tag like v1.2.0 builds everything and attaches the downloads to
-#   that GitHub release (creating the release if it doesn't exist yet).
+# - Pushing a tag like v1.3.0 builds everything (executables plus the Python
+#   wheel and sdist) and attaches the downloads to that GitHub release
+#   (creating the release if it doesn't exist yet).
 # - "Run workflow" on the Actions tab builds on demand. Fill in "release_tag"
 #   (e.g. v1.0.0) to attach the builds to an existing release; leave it empty
 #   to just build (the files are then under the run's "Artifacts").
@@ -105,8 +107,32 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # The wheel and source package for "pip install", attached to the release
+  # alongside the executables.
+  python-package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Build wheel and sdist
+        run: |
+          pip install build
+          python -m build --outdir out
+      - name: Check the wheel installs
+        run: |
+          pip install out/*.whl
+          cd /tmp && python -c "import patch_panic; print(patch_panic.__version__)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PatchPanic-python
+          path: out/*
+          if-no-files-found: error
+
   release:
-    needs: [build, build-linux]
+    needs: [build, build-linux, python-package]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
     runs-on: ubuntu-latest
     permissions:
