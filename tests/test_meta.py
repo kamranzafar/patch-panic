@@ -26,7 +26,8 @@ from patch_panic.achievements import ACHIEVEMENTS, AchievementTracker
 from patch_panic.events import Event, EventBus
 from patch_panic.stats import RunStats
 
-from patch_panic.config import COMBO_MAX, LEADERBOARD_SIZE, Difficulty, GameMode, Gremlins, LevelConfig
+from patch_panic.config import (COMBO_MAX, LEADERBOARD_SIZE, Difficulty, GameMode, Gremlins, LevelConfig,
+                                checkpoints_up_to, is_checkpoint)
 from patch_panic.run import Run
 from patch_panic.settings import DEFAULT_KEYS, DEFAULT_MUSIC_VOLUME, Action, Settings
 from patch_panic.storage import SaveStore, ScoreEntry
@@ -131,6 +132,26 @@ def test_save_round_trip(save_path):
     assert again.achievements == {"first_swat"}
     assert again.settings == {"colourblind": True}
     assert again.entries_for(GameMode.DAILY, "2026-11-22")[0].initials == "KAZ"
+
+
+def test_checkpoints_are_prime_levels():
+    assert [n for n in range(1, 30) if is_checkpoint(n)] == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
+    assert checkpoints_up_to(12) == [2, 3, 5, 7, 11]
+
+
+def test_checkpoints_are_saved_per_difficulty_and_only_move_forward(save_path):
+    store = SaveStore(save_path)
+    assert store.reach_checkpoint(Difficulty.NORMAL, 7)
+    assert not store.reach_checkpoint(Difficulty.NORMAL, 5)
+    again = SaveStore(save_path)
+    assert again.checkpoint(Difficulty.NORMAL) == 7
+    assert again.checkpoint(Difficulty.RELAXED) == 0
+
+
+def test_bad_checkpoints_in_the_save_file_are_ignored(save_path):
+    save_path.write_text(json.dumps({"version": 2, "checkpoints": {"NORMAL": 8, "RELAXED": "x", "NOPE": 3,
+                                                                   "FRANTIC": 11}}))
+    assert SaveStore(save_path).checkpoints == {"FRANTIC": 11}
 
 
 def test_leaderboard_is_sorted_and_capped(save_path):

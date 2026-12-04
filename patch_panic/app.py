@@ -86,7 +86,7 @@ class App:
     def start_game(self, run: Run) -> None:
         self.stats.reset(run.mode)
         self.achievements.enabled = True
-        self.change_scene(PlayScene(self, run))
+        self.change_scene(PlayScene(self, run, run.start_level))
 
     def start_tutorial(self) -> None:
         self.achievements.enabled = False

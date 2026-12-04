@@ -53,7 +53,9 @@ Each kind of gremlin has its own colour, and new kinds join in as the levels go 
 ## Modes
 
 - **Classic** – endless levels at the difficulty chosen in Settings
-  (Relaxed, Normal or Frantic).
+  (Relaxed, Normal or Frantic). Reaching a prime level (2, 3, 5, 7, 11, 13…)
+  saves a checkpoint for that difficulty; next time, Classic lets you start
+  from any checkpoint you have reached (score starts from 0).
 - **Daily** – everyone gets the same layouts for the day, always on Normal, so
   scores compare.
 - **Tutorial** – a short guided level: swat, rescue a disk, zap a surge, recover

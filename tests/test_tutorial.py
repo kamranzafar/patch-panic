@@ -23,6 +23,7 @@ from patch_panic.config import BLOAT, FRY_TIME, LevelConfig
 from patch_panic.effects import Effects
 from patch_panic.entities import GremlinState
 from patch_panic.events import Event, EventBus
+from patch_panic.scenes import PlayScene
 from patch_panic.settings import Settings
 from patch_panic.storage import SaveStore
 from patch_panic.tutorial import STEP_PAUSE, FryStep, PatchStep, RescueStep, SurgeStep, SwatStep, TutorialScene
@@ -48,6 +49,15 @@ class FakeApp:
 
     def show_title(self):
         self.titles += 1
+
+    def show_toast(self, text):
+        self.toast = text
+
+    def start_tutorial(self):
+        self.change_scene(TutorialScene(self))
+
+    def start_game(self, run):
+        self.change_scene(PlayScene(self, run, run.start_level))
 
 
 @pytest.fixture

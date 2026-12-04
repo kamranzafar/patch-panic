@@ -152,6 +152,16 @@ class Gremlins:
     ALL = (STANDARD, SPRINTER, ARMORED, SPLITTER, SABOTEUR, SCAVENGER)
 
 
+# --- Checkpoints -----------------------------------------------------------------
+def is_checkpoint(level: int) -> bool:
+    """Checkpoints sit on prime levels (2, 3, 5, 7, 11, ...): reach one and a Classic run can restart there."""
+    return level >= 2 and all(level % d for d in range(2, math.isqrt(level) + 1))
+
+
+def checkpoints_up_to(level: int) -> list[int]:
+    return [n for n in range(2, level + 1) if is_checkpoint(n)]
+
+
 # --- Save file -------------------------------------------------------------------
 LEADERBOARD_SIZE = 10
 INITIALS_LENGTH = 3
