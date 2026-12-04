@@ -85,6 +85,8 @@ class Effects:
         bus.subscribe(Event.SURGE_ZAPPED, lambda x, y, chained: self.burst(x, y, Color.SURGE, 12))
         bus.subscribe(Event.SURGE_CLEARED, lambda x, y: self.burst(x, y, Color.ICE, 8))
         bus.subscribe(Event.POWERUP_COLLECTED, self._on_powerup)
+        bus.subscribe(Event.KILL9_DETONATED, self._on_kill9)
+        bus.subscribe(Event.GREMLIN_TERMINATED, lambda x, y: self.burst(x, y, Color.KILL9, 12))
         bus.subscribe(Event.GREMLIN_HIT, self._on_gremlin_hit)
         bus.subscribe(Event.GREMLIN_SPLIT, lambda x, y: self.burst(x, y, Color.SPLITTER, 10))
         bus.subscribe(Event.DISK_STOLEN, lambda x, y: self.popup(x, y - 30, "Disk stolen!", Color.RED))
@@ -119,6 +121,13 @@ class Effects:
     def _on_powerup(self, x, y, text):
         self.burst(x, y, Color.YELLOW, 24)
         self.show_banner(text)
+
+    def _on_kill9(self, x, y, count):
+        self.burst(x, y, Color.KILL9, 40)
+        self.burst(x, y, Color.WHITE, 16)
+        self.impact(shake=SHAKE_TIME * 1.5, hitstop=HITSTOP_TIME * 2)
+        noun = "gremlin" if count == 1 else "gremlins"
+        self.show_banner(f"KILL -9! {count} {noun} terminated")
 
     def _burst_at(self, computer, color, count):
         self.burst(computer.x, computer.y - 10, color, count)

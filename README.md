@@ -34,6 +34,8 @@ level and never overlapping. Click one for bonus points plus a random power-up:
 - **Antivirus Sweep** – your next 3 swats reach twice as far
 - **Rollback** – every useful OS disk on the floor (or in your hand) flies home
 - **Honeypot** – a decoy computer lures walking gremlins away for 6 seconds
+- **KILL -9** (level 14 on) – a bomb lands on the floor for 3 seconds; swat it
+  to terminate every gremlin on screen (stolen disks are dropped)
 
 Keep at least half your machines clean to survive each level. Finish a level
 with every machine clean for a **perfect bonus** and a safety net: the next
@@ -125,8 +127,8 @@ patch_panic/
                    screens                                                (State pattern)
   tutorial.py      Tutorial scene and its steps                           (State pattern)
   world.py         World: all game rules for one level; emits events
-  entities.py      Computer, Gremlin, Surge, Disk, PowerUp, Honeypot (state + behaviour, no drawing)
-  powerups.py      Firewall / SurgeGuard / AutoPatch / AntivirusSweep / Rollback / HoneypotLure
+  entities.py      Computer, Gremlin, Surge, Disk, PowerUp, Honeypot, Kill9Bomb (state + behaviour, no drawing)
+  powerups.py      Firewall / SurgeGuard / AutoPatch / AntivirusSweep / Rollback / HoneypotLure / Kill9
                                                                           (Strategy pattern)
   events.py        EventBus + Event enum                                  (Observer pattern)
   audio.py         Synthesised sounds, subscribed to game events

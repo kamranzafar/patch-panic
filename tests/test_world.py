@@ -21,13 +21,13 @@ import random
 import pytest
 
 from patch_panic.config import (BLOAT, CARRIER_SPEED_FACTOR, COMBO_MAX, COMBO_WINDOW, DISK_SNAP_RADIUS, FRY_TIME,
-                                HITSTOP_TIME, HONEYPOT_TIME, PATCH_BREATHER, PERFECT_SAFETY, SABOTAGE_TIME,
+                                HITSTOP_TIME, HONEYPOT_TIME, KILL9_FIRST_LEVEL, KILL9_SPAWN_PAUSE, KILL9_TIME, PATCH_BREATHER, PERFECT_SAFETY, SABOTAGE_TIME,
                                 SCAVENGE_WAIT, SHAKE_TIME, SURGE_WARNING_TIME, SWEEP_CLICKS, Difficulty, Gremlins,
                                 LevelConfig, Points)
 from patch_panic.effects import Effects
 from patch_panic.entities import Disk, GremlinState, Surge
 from patch_panic.events import Event, EventBus
-from patch_panic.powerups import AntivirusSweep, AutoPatch, Firewall, HoneypotLure, Rollback, SurgeGuard
+from patch_panic.powerups import AntivirusSweep, AutoPatch, Firewall, HoneypotLure, Kill9, Rollback, SurgeGuard
 from patch_panic.world import Outcome, World
 
 
@@ -314,6 +314,60 @@ def test_honeypot_lures_walking_gremlins_until_it_expires(world):
     assert gremlin.state is GremlinState.WALK_IN
     run_until(world, lambda: world.honeypot is None)
     run_until(world, lambda: gremlin.state is GremlinState.INSTALL)
+
+
+# --- KILL -9 -----------------------------------------------------------------------------
+@pytest.fixture
+def late_world(bus):
+    return World(level=KILL9_FIRST_LEVEL, score=0, bus=bus, rng=random.Random(7))
+
+
+def test_kill9_turns_up_only_from_its_first_level_and_with_gremlins_about(bus, late_world):
+    early = World(level=KILL9_FIRST_LEVEL - 1, bus=bus, rng=random.Random(7))
+    early.spawn_gremlin(early.computers[0])
+    assert not Kill9().is_available(early)
+    assert not Kill9().is_available(late_world)
+    late_world.spawn_gremlin(late_world.computers[0])
+    assert Kill9().is_available(late_world)
+
+
+def test_kill9_lands_on_open_floor_and_counts_as_a_running_powerup(late_world):
+    Kill9().apply(late_world)
+    bomb = late_world.kill9
+    assert bomb.timer == KILL9_TIME
+    assert all(not c.rect.collidepoint(bomb.x, bomb.y) for c in late_world.computers)
+    assert late_world.powerup_active
+
+
+def test_kill9_fizzles_if_not_swatted(late_world):
+    Kill9().apply(late_world)
+    late_world.to_spawn = 0
+    late_world.spawn_gremlin(late_world.computers[0])
+    run_until(late_world, lambda: late_world.kill9 is None, max_seconds=KILL9_TIME + 0.1)
+    assert late_world.alive_gremlins
+
+
+def test_swatting_kill9_terminates_every_gremlin(late_world, bus):
+    rec = Recorder(bus)
+    world = late_world
+    armored = world.spawn_gremlin(world.computers[0], Gremlins.ARMORED)
+    splitter = world.spawn_gremlin(world.computers[1], Gremlins.SPLITTER)
+    carrier = world.spawn_gremlin(world.computers[2])
+    carrier.carry = world.computers[2].native
+    world.combo = COMBO_MAX
+    Kill9().apply(world)
+    score = world.score
+
+    assert world.click((world.kill9.x, world.kill9.y))
+    assert world.kill9 is None
+    assert not world.alive_gremlins
+    assert {armored.state, splitter.state, carrier.state} == {GremlinState.DYING}
+    assert [d.kind for d in world.disks] == [world.computers[2].native]   # the stolen disk is dropped
+    assert world.score - score == 2 * Points.SQUASH + Points.SQUASH_CARRIER  # no combo multiplier
+    assert world.spawn_timer >= KILL9_SPAWN_PAUSE
+    assert rec.names().count(Event.GREMLIN_TERMINATED) == 3
+    assert Event.GREMLIN_SPLIT not in rec.names()
+    assert dict(rec.events)[Event.KILL9_DETONATED]["count"] == 3
 
 
 def clear_gremlins(world, count):

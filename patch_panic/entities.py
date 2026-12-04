@@ -294,6 +294,24 @@ class PowerUp:
         return distance(pos, (self.x, self.y)) < self.HIT_RADIUS
 
 
+class Kill9Bomb:
+    """KILL -9: sits on the floor for a few seconds; swat it to terminate every gremlin."""
+
+    HIT_RADIUS = 30
+
+    def __init__(self, x: float, y: float, timer: float) -> None:
+        self.x, self.y = x, y
+        self.timer = timer
+
+    def advance(self, dt: float) -> bool:
+        """Count down; returns False once it has fizzled out."""
+        self.timer -= dt
+        return self.timer > 0
+
+    def hit(self, pos: Point) -> bool:
+        return distance(pos, (self.x, self.y)) < self.HIT_RADIUS
+
+
 class Honeypot:
     """A decoy computer that lures walking gremlins away for a while."""
 
