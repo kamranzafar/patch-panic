@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The save file: leaderboard, achievements, settings and last initials.
+"""The save file: leaderboard, achievements, checkpoints, settings and last initials.
 
 Everything lives in one small JSON file. Version 1 files (just a high score)
 are migrated on load. Not being able to read or write the file never crashes
@@ -26,7 +26,7 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from .config import DEFAULT_INITIALS, LEADERBOARD_SIZE, GameMode
+from .config import DEFAULT_INITIALS, LEADERBOARD_SIZE, Difficulty, GameMode, is_checkpoint
 
 DEFAULT_PATH = Path.home() / ".patch_panic.json"
 SAVE_VERSION = 2
@@ -55,6 +55,7 @@ class SaveStore:
         self.leaderboard: list[ScoreEntry] = []
         self.achievements: set[str] = set()
         self.settings: dict = {}
+        self.checkpoints: dict[str, int] = {}  # Difficulty name -> highest checkpoint level reached
         self.initials = DEFAULT_INITIALS
         self._load()
 
@@ -72,7 +73,19 @@ class SaveStore:
     def entries_for(self, mode: GameMode, date: str | None = None) -> list[ScoreEntry]:
         return [e for e in self.leaderboard if e.mode == mode.name and (date is None or e.date == date)]
 
+    def checkpoint(self, difficulty: Difficulty) -> int:
+        """Highest checkpoint level reached at `difficulty` (0 if none yet)."""
+        return self.checkpoints.get(difficulty.name, 0)
+
     # ------------------------------------------------------------- changes
+    def reach_checkpoint(self, difficulty: Difficulty, level: int) -> bool:
+        """Remember a checkpoint and save; returns True if it is further than any before."""
+        if level <= self.checkpoint(difficulty):
+            return False
+        self.checkpoints[difficulty.name] = level
+        self.save()
+        return True
+
     def record(self, entry: ScoreEntry) -> int | None:
         """Add `entry` to the leaderboard and save; returns its rank (0 = best) or None."""
         if not self.qualifies(entry.score):
@@ -96,6 +109,7 @@ class SaveStore:
             "version": SAVE_VERSION,
             "leaderboard": [asdict(e) for e in self.leaderboard],
             "achievements": sorted(self.achievements),
+            "checkpoints": self.checkpoints,
             "settings": self.settings,
             "initials": self.initials,
         }
@@ -121,6 +135,10 @@ class SaveStore:
         achievements = data.get("achievements")
         if isinstance(achievements, list):
             self.achievements = {a for a in achievements if isinstance(a, str)}
+        checkpoints = data.get("checkpoints")
+        if isinstance(checkpoints, dict):
+            self.checkpoints = {k: v for k, v in checkpoints.items()
+                                if k in Difficulty.__members__ and isinstance(v, int) and is_checkpoint(v)}
         if isinstance(data.get("settings"), dict):
             self.settings = data["settings"]
         if isinstance(data.get("initials"), str):

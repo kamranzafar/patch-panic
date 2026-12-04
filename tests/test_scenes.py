@@ -25,7 +25,8 @@ from patch_panic.app import App
 from patch_panic.music import Mood
 from patch_panic.run import Run
 from patch_panic.events import Event
-from patch_panic.scenes import GameOverScene, InitialsScene, PlayScene
+from patch_panic.config import Difficulty
+from patch_panic.scenes import CheckpointScene, GameOverScene, InitialsScene, PlayScene, TitleScene
 from patch_panic.settings import Settings
 from patch_panic.stats import RunStats
 from patch_panic.tutorial import TutorialScene
@@ -52,6 +53,43 @@ def play(app):
     scene = PlayScene(app, Run())
     app.change_scene(scene)
     return scene
+
+
+# --- checkpoints ------------------------------------------------------------------------
+def test_reaching_a_prime_level_saves_a_checkpoint(app):
+    PlayScene(app, Run.classic(), level=7)
+    assert app.save.checkpoint(Difficulty.NORMAL) == 7
+    assert app.toast == "Checkpoint saved: level 7"
+    PlayScene(app, Run.classic(), level=8)
+    assert app.save.checkpoint(Difficulty.NORMAL) == 7
+
+
+def test_daily_runs_do_not_save_checkpoints(app):
+    PlayScene(app, Run.daily(), level=7)
+    assert app.save.checkpoint(Difficulty.NORMAL) == 0
+
+
+def test_classic_starts_at_level_1_without_a_checkpoint(app):
+    TitleScene(app)._start_classic()
+    assert isinstance(app.scene, PlayScene) and app.scene.world.level == 1
+
+
+def test_classic_offers_the_checkpoints_reached(app):
+    app.save.reach_checkpoint(Difficulty.NORMAL, 11)
+    TitleScene(app)._start_classic()
+    picker = app.scene
+    assert isinstance(picker, CheckpointScene)
+    assert [b.label() for b in picker.buttons] == ["Level 1", "Level 2", "Level 3", "Level 5", "Level 7",
+                                                  "Level 11", "Back"]
+    picker.handle_event(key(pygame.K_RETURN))
+    assert app.scene.world.level == 11 and app.scene.world.score == 0
+
+
+def test_checkpoint_picker_can_start_from_an_earlier_checkpoint(app):
+    app.save.reach_checkpoint(Difficulty.NORMAL, 11)
+    picker = CheckpointScene(app, Difficulty.NORMAL)
+    picker.handle_event(click(picker.buttons[4].rect.center))
+    assert app.scene.world.level == 7
 
 
 # --- quit dialog ------------------------------------------------------------------------

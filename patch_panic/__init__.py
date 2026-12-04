@@ -16,4 +16,4 @@
 
 """Patch Panic - defend your workstations from bloatware gremlins."""
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"

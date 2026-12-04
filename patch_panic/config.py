@@ -21,6 +21,7 @@ in terms of names, and balancing the game only means editing this file.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
@@ -60,6 +61,10 @@ COMBO_MAX = 5                      # highest score multiplier
 SABOTAGE_TIME = 2.5                # a saboteur chews a cable this long before it sparks
 SCAVENGE_WAIT = 6.0                # after chewing, a scavenger lingers this long for a disk to grab
 HONEYPOT_TIME = 6.0
+KILL9_TIME = 3.0                   # KILL -9: seconds the bomb waits to be swatted
+KILL9_BLINK_TIME = 1.0             # ...blinking for the last of them
+KILL9_FIRST_LEVEL = 14             # the first level it can turn up in
+KILL9_SPAWN_PAUSE = 1.5            # quiet seconds after it goes off, so the clear screen sinks in
 SWEEP_CLICKS = 3                   # Antivirus Sweep: number of clicks with a bigger reach
 SWEEP_RADIUS_SCALE = 2.0
 GREMLINS_PER_PATCH = 18            # one golden patch per this many gremlins in a level...
@@ -112,6 +117,8 @@ class Color:
     COMBO = (255, 140, 66)
     SPLITTER = (240, 175, 50)
     HONEYPOT = (255, 190, 60)
+    KILL9 = (90, 255, 120)          # terminal green
+    KILL9_BODY = (28, 30, 38)
     BUTTON_HOT = (60, 52, 30)
     BUTTON_SELECTED = (36, 40, 58)
     LOCKED = (95, 100, 118)
@@ -149,6 +156,16 @@ class Gremlins:
     SCAVENGER = GremlinKind("scavenger", "Scavenger", "Steals OS disks left on the floor", first_level=17,
                             weight=0.2, sabotages=True, scavenges=True)
     ALL = (STANDARD, SPRINTER, ARMORED, SPLITTER, SABOTEUR, SCAVENGER)
+
+
+# --- Checkpoints -----------------------------------------------------------------
+def is_checkpoint(level: int) -> bool:
+    """Checkpoints sit on prime levels (2, 3, 5, 7, 11, ...): reach one and a Classic run can restart there."""
+    return level >= 2 and all(level % d for d in range(2, math.isqrt(level) + 1))
+
+
+def checkpoints_up_to(level: int) -> list[int]:
+    return [n for n in range(2, level + 1) if is_checkpoint(n)]
 
 
 # --- Save file -------------------------------------------------------------------
@@ -215,19 +232,31 @@ class LevelConfig:
 
     @classmethod
     def _base(cls, level: int) -> LevelConfig:
+        # A level that introduces a new gremlin kind keeps the previous level's
+        # pressure, so the player learns the newcomer without everything else
+        # speeding up at the same time.
+        introduces_kind = level > 1 and any(k.first_level == level for k in Gremlins.ALL)
+        pressure = cls._pressure(level - 1 if introduces_kind else level)
         return cls(
             level=level,
             computers=min(5 + level, 16),
             gremlins=3 + 3 * level,
-            max_alive=min(1 + level, 9),
-            spawn_interval=max(0.45, 2.6 - 0.2 * level),
-            gremlin_speed=min(70 + 9 * level, 170),
-            install_time=max(1.1, 3.2 - 0.18 * level),
-            surge_interval=max(3.0, 13.0 - 1.0 * level),
-            max_surges=1 + level // 3,
-            surge_speed=min(45 + 6 * level, 130),
-            surge_chain=min(0.5, 0.1 + 0.04 * level),
             kinds=tuple(k for k in Gremlins.ALL if k.first_level <= level),
+            **pressure,
+        )
+
+    @staticmethod
+    def _pressure(level: int) -> dict:
+        """How hard a level pushes. The curves rise quickly at first, then level off."""
+        return dict(
+            max_alive=min(2 + level // 2, 9),
+            spawn_interval=max(0.45, 2.6 * 0.92 ** level),
+            gremlin_speed=min(55 + 24 * math.sqrt(level), 170),
+            install_time=max(1.1, 3.4 * 0.94 ** level),
+            surge_interval=3.0 + 10.0 * 0.88 ** level,
+            max_surges=1 + level // 4,
+            surge_speed=min(30 + 21 * math.sqrt(level), 130),
+            surge_chain=min(0.5, 0.1 + 0.03 * level),
         )
 
     @classmethod

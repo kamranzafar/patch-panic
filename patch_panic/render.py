@@ -24,9 +24,9 @@ import pygame
 
 from . import sprites
 from .config import (ATTENTION_RADIUS, BLOAT, DISK_BLINK_TIME, DYING_TIME, HEIGHT, HUD_HEIGHT, INSTALL_WARN_TIME,
-                     OS_COLORS, SABOTAGE_TIME, WIDTH, Color, Gremlins)
+                     KILL9_BLINK_TIME, KILL9_TIME, OS_COLORS, SABOTAGE_TIME, WIDTH, Color, Gremlins)
 from .effects import Effects
-from .entities import Computer, Disk, Gremlin, GremlinState, Honeypot, Point, PowerUp, Surge
+from .entities import Computer, Disk, Gremlin, GremlinState, Honeypot, Kill9Bomb, Point, PowerUp, Surge
 from .world import World
 
 
@@ -155,6 +155,8 @@ class Renderer:
         if world.is_frozen:
             for gremlin in world.alive_gremlins:
                 self.surface.blit(self._ice, (gremlin.x - 32, gremlin.y - 44))
+        if world.kill9:
+            self.draw_kill9(world.kill9, t)
         if world.powerup:
             self.draw_powerup(world.powerup, t)
         self.draw_effects(effects)
@@ -217,6 +219,27 @@ class Renderer:
         pygame.draw.ellipse(self.surface, Color.SHADOW, (honeypot.x - 38, honeypot.y + 25, 76, 16))
         self.surface.blit(self.art["honeypot"], (honeypot.x - 36, honeypot.y - 38))
         self.blit_center(self.art[f"star{int(t * 5) % 2}"], (honeypot.x, honeypot.y - 16))
+
+    def draw_kill9(self, bomb: Kill9Bomb, t: float) -> None:
+        """A round bomb with a sparking fuse, `-9` on its face and a ring that runs down with its timer."""
+        if bomb.timer < KILL9_BLINK_TIME and int(t * 10) % 2:
+            return
+        x, y = round(bomb.x), round(bomb.y)
+        pulse = 0.5 + 0.5 * math.sin(t * 8)
+        glow = pygame.Surface((100, 100), pygame.SRCALPHA)
+        pygame.draw.circle(glow, (*Color.KILL9, int(40 + 60 * pulse)), (50, 50), 44)
+        self.surface.blit(glow, (x - 50, y - 50))
+        pygame.draw.ellipse(self.surface, Color.SHADOW, (x - 22, y + 16, 44, 10))
+        pygame.draw.line(self.surface, Color.GREY, (x + 10, y - 16), (x + 18, y - 26), 3)  # fuse
+        spark = Color.YELLOW if int(t * 16) % 2 else Color.WHITE
+        pygame.draw.circle(self.surface, spark, (x + 19, y - 28), 4 + round(2 * pulse))
+        pygame.draw.circle(self.surface, Color.KILL9_BODY, (x, y), 20)
+        pygame.draw.circle(self.surface, Color.KILL9, (x, y), 20, 2)
+        self.text("-9", self.fonts.normal, Color.KILL9, (x, y + 1), shadow=False)
+        ring = pygame.Rect(0, 0, 60, 60)
+        ring.center = (x, y)
+        top = math.pi / 2
+        pygame.draw.arc(self.surface, Color.KILL9, ring, top, top + bomb.timer / KILL9_TIME * math.tau, 3)
 
     @staticmethod
     def gremlin_prefix(g: Gremlin) -> str:
@@ -317,6 +340,8 @@ class Renderer:
             return f"Guard {world.shield_timer:.0f}s"
         if world.honeypot:
             return f"Honeypot {world.honeypot.timer:.0f}s"
+        if world.kill9:
+            return f"KILL -9 {world.kill9.timer:.0f}s"
         if world.sweep_clicks:
             return f"Sweep x{world.sweep_clicks}"
         return ""

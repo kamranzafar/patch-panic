@@ -26,7 +26,7 @@ import random
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from .config import AUTO_PATCH_MAX, FREEZE_TIME, HONEYPOT_TIME, SHIELD_TIME, SWEEP_CLICKS
+from .config import AUTO_PATCH_MAX, FREEZE_TIME, HONEYPOT_TIME, KILL9_FIRST_LEVEL, KILL9_TIME, SHIELD_TIME, SWEEP_CLICKS
 
 if TYPE_CHECKING:
     from .world import World
@@ -87,8 +87,19 @@ class HoneypotLure(PowerUpEffect):
         return "HONEYPOT! Gremlins lured away"
 
 
+class Kill9(PowerUpEffect):
+    """A bomb lands on the floor; swat it in time and every gremlin on screen is terminated."""
+
+    def is_available(self, world: World) -> bool:
+        return world.level >= KILL9_FIRST_LEVEL and bool(world.alive_gremlins)
+
+    def apply(self, world: World) -> str:
+        world.place_kill9(KILL9_TIME)
+        return "KILL -9 ARMED! Swat it to terminate every gremlin"
+
+
 ALL_POWERUPS: tuple[PowerUpEffect, ...] = (Firewall(), SurgeGuard(), AutoPatch(), AntivirusSweep(), Rollback(),
-                                           HoneypotLure())
+                                           HoneypotLure(), Kill9())
 
 
 def choose_powerup(world: World, rng: random.Random) -> PowerUpEffect:

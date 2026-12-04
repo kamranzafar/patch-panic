@@ -35,7 +35,7 @@ import pygame
 from .achievements import ACHIEVEMENTS
 from . import __version__
 from .config import (BLOAT, COPYRIGHT, GAME_OVER_CLICK_DELAY, INITIALS_LENGTH, LEVEL_DONE_CLICK_DELAY, TITLE, WIDTH, Color,
-                     Difficulty, GameMode)
+                     Difficulty, GameMode, checkpoints_up_to, is_checkpoint)
 from .entities import Computer, Gremlin, GremlinState
 from .music import Mood, play_mood
 from .render import Renderer
@@ -169,7 +169,7 @@ class TitleScene(MenuScene):
         self.demo_computer = Computer(WIDTH // 2 - 60, 400, 0)
         self.demo_gremlin: Gremlin | None = None
         entries = (
-            ("Classic", lambda: app.start_game(Run.classic(app.settings.difficulty))),
+            ("Classic", self._start_classic),
             ("Daily", lambda: app.start_game(Run.daily())),
             ("Tutorial", app.start_tutorial),
             ("Scores", lambda: app.change_scene(LeaderboardScene(app))),
@@ -177,6 +177,14 @@ class TitleScene(MenuScene):
         )
         for i, (rect, (label, action)) in enumerate(zip(button_row(len(entries), 160, 14, 486, 50), entries)):
             self.add_button(rect, f"{i + 1}  {label}", action, hotkey=pygame.K_1 + i)
+
+    def _start_classic(self) -> None:
+        """Straight into level 1, or to the checkpoint picker once a checkpoint has been reached."""
+        difficulty = self.app.settings.difficulty
+        if self.app.save.checkpoint(difficulty):
+            self.app.change_scene(CheckpointScene(self.app, difficulty))
+        else:
+            self.app.start_game(Run.classic(difficulty))
 
     def handle_event(self, event):
         if is_key(event, pygame.K_ESCAPE):
@@ -222,6 +230,48 @@ class TitleScene(MenuScene):
         keys = "   ".join(f"{settings.key_name(a)} {a.label.lower()}" for a in Action)
         renderer.text(f"{keys}   -/+ music   Esc quit", f.small, Color.GREY, (WIDTH // 2, 592))
         renderer.text(f"v{__version__}   {COPYRIGHT}", f.small, Color.GREY, (WIDTH // 2, 620), shadow=False)
+
+
+class CheckpointScene(MenuScene):
+    """Pick where a Classic run starts: level 1 or any checkpoint (prime level) reached before."""
+
+    COLUMNS = 5
+    MAX_SHOWN = 14  # the most recent checkpoints, plus level 1
+
+    def __init__(self, app: App, difficulty: Difficulty) -> None:
+        super().__init__(app)
+        self.difficulty = difficulty
+        self.furthest = app.save.checkpoint(difficulty)
+        levels = [1] + checkpoints_up_to(self.furthest)[-self.MAX_SHOWN:]
+        for i, level in enumerate(levels):
+            row, col = divmod(i, self.COLUMNS)
+            count = min(self.COLUMNS, len(levels) - row * self.COLUMNS)
+            rect = button_row(count, 150, 14, 220 + row * 62, 48)[col]
+            self.add_button(rect, f"Level {level}", lambda n=level: self.start(n),
+                            selected=lambda n=level: n == self.furthest)
+        self.add_button(((WIDTH - 160) // 2, 520, 160, 44), "Back", app.show_title)
+
+    def start(self, level: int) -> None:
+        self.app.start_game(Run.classic(self.difficulty, start_level=level))
+
+    def handle_event(self, event):
+        if is_key(event, pygame.K_ESCAPE):
+            self.app.show_title()
+        elif is_key(event, pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.start(self.furthest)
+        else:
+            super().handle_event(event)
+
+    def draw(self, renderer, t):
+        f = renderer.fonts
+        renderer.draw_floor()
+        renderer.text("Where to start?", f.medium, Color.YELLOW, (WIDTH // 2, 80))
+        renderer.text(f"Classic  -  {self.difficulty.label}", f.normal, Color.WHITE, (WIDTH // 2, 130))
+        renderer.text("Reach a prime level (2, 3, 5, 7, 11...) to save a checkpoint there.",
+                      f.small, Color.GREY, (WIDTH // 2, 170))
+        self.draw_buttons(renderer)
+        renderer.text("Enter: start from the furthest checkpoint   Esc: back", f.small, Color.GREY,
+                      (WIDTH // 2, 600))
 
 
 class SettingsScene(MenuScene):
@@ -359,6 +409,8 @@ class PlayScene(Scene):
         super().__init__(app)
         self.run = run
         self.world = self.make_world(level, score, safety)
+        if run.saves_checkpoints and is_checkpoint(level) and app.save.reach_checkpoint(run.difficulty, level):
+            app.show_toast(f"Checkpoint saved: level {level}")
         self.paused = False
         self.confirming_quit = False  # the "quit to title?" dialog is open
         quit_rect, resume_rect = button_row(2, 180, 24, QUIT_DIALOG_BUTTONS_Y, 44)

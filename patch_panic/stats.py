@@ -62,6 +62,7 @@ class RunStats:
         bus.subscribe(Event.SURGE_ZAPPED, self._on_zapped)
         bus.subscribe(Event.DISK_PICKED_UP, self._on_hit)
         bus.subscribe(Event.POWERUP_COLLECTED, self._on_hit)
+        bus.subscribe(Event.KILL9_DETONATED, self._on_hit)
         bus.subscribe(Event.OS_RESTORED, self._on_restored)
         bus.subscribe(Event.COMBO, self._on_combo)
         bus.subscribe(Event.PERFECT_LEVEL, self._on_perfect)

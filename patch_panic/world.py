@@ -28,10 +28,11 @@ from enum import Enum, auto
 
 from .config import (BLOAT, CABLES_PER_COMPUTER, CARRIER_SPEED_FACTOR, COMBO_MAX, COMBO_WINDOW,
                      DISK_SNAP_RADIUS, DYING_TIME, FIRST_SPAWN_DELAY, FRY_TIME, GRID_COLS, GRID_ROWS, HEIGHT,
-                     HUD_HEIGHT, LATE_CATCH_FRACTION, OS_NAMES, PATCH_BREATHER, PERFECT_SAFETY, SABOTAGE_TIME,
+                     HUD_HEIGHT, KILL9_SPAWN_PAUSE, LATE_CATCH_FRACTION, OS_NAMES, PATCH_BREATHER, PERFECT_SAFETY, SABOTAGE_TIME,
                      SCAVENGE_WAIT, SURGE_WARNING_TIME, SWEEP_RADIUS_SCALE, WIDTH, GremlinKind, Gremlins, LevelConfig,
                      Points)
-from .entities import (Computer, Disk, Gremlin, GremlinState, Honeypot, Point, PowerUp, Surge, SurgeWarning,
+from .entities import (Computer, Disk, Gremlin, GremlinState, Honeypot, Kill9Bomb, Point, PowerUp, Surge,
+                       SurgeWarning,
                        distance, nearest_exit, random_edge_point)
 from .events import Event, EventBus
 from .powerups import choose_powerup
@@ -64,6 +65,7 @@ class World:
         self.disks: list[Disk] = []
         self.powerup: PowerUp | None = None
         self.honeypot: Honeypot | None = None
+        self.kill9: Kill9Bomb | None = None
         self.dragging: Disk | None = None
 
         self.to_spawn = self.config.gremlins
@@ -138,7 +140,8 @@ class World:
     @property
     def powerup_active(self) -> bool:
         """A power-up effect is still running."""
-        return self.is_frozen or self.is_shielded or self.honeypot is not None or self.sweep_clicks > 0
+        return (self.is_frozen or self.is_shielded or self.honeypot is not None or self.kill9 is not None
+                or self.sweep_clicks > 0)
 
     def available_targets(self) -> list[Computer]:
         return [c for c in self.computers if c.is_clean and c.targeted is None]
@@ -163,6 +166,9 @@ class World:
         """Handle a click; returns True if it hit something."""
         if self.powerup and self.powerup.hit(pos):
             self._collect_powerup()
+            return True
+        if self.kill9 and self.kill9.hit(pos):
+            self._detonate_kill9()
             return True
         reach = 1.0
         if self.sweep_clicks > 0:
@@ -246,11 +252,19 @@ class World:
 
     def place_honeypot(self, seconds: float) -> Honeypot:
         """Put a decoy in the open spot farthest from every computer."""
+        self.honeypot = Honeypot(*self._open_spot(), seconds)
+        return self.honeypot
+
+    def place_kill9(self, seconds: float) -> Kill9Bomb:
+        """Drop a KILL -9 bomb on open floor, clear of the computers."""
+        self.kill9 = Kill9Bomb(*self._open_spot(), seconds)
+        return self.kill9
+
+    def _open_spot(self) -> Point:
+        """A random spot on the floor, the farthest of a few tries from every computer."""
         spots = [(self.rng.uniform(120, WIDTH - 120), self.rng.uniform(HUD_HEIGHT + 80, HEIGHT - 80))
                  for _ in range(12)]
-        x, y = max(spots, key=lambda p: min(distance(p, (c.x, c.y)) for c in self.computers))
-        self.honeypot = Honeypot(x, y, seconds)
-        return self.honeypot
+        return max(spots, key=lambda p: min(distance(p, (c.x, c.y)) for c in self.computers))
 
     def spawn_surge(self, src: Computer, dst: Computer, progress: float = 0.05, chained: bool = False) -> Surge:
         surge = Surge(src, dst, progress, self.config.surge_speed, chained)
@@ -279,7 +293,7 @@ class World:
         self.surges.clear()
         self.surge_warnings.clear()
         self.disks.clear()
-        self.dragging = self.powerup = None
+        self.dragging = self.powerup = self.kill9 = None
 
     def spawn_gremlin(self, target: Computer, kind: GremlinKind = Gremlins.STANDARD,
                       pos: Point | None = None) -> Gremlin:
@@ -317,6 +331,8 @@ class World:
         self._update_powerup(dt)
         if self.honeypot and not self.honeypot.advance(dt):
             self.honeypot = None
+        if self.kill9 and not self.kill9.advance(dt):
+            self.kill9 = None  # fizzled out unswatted
         self._update_gremlins(dt)
         self._update_surges(dt)
         self._update_disks(dt)
@@ -613,6 +629,21 @@ class World:
         x, y = surge.pos
         self.bus.emit(Event.SURGE_ZAPPED, x=x, y=y, chained=surge.chained)
         self._award_hit(Points.ZAP_SURGE, x, y)
+
+    def _detonate_kill9(self) -> None:
+        """Terminate every gremlin on screen: no armour, no splitting, stolen disks dropped.
+        Each one scores its plain swat value, without the combo multiplier."""
+        bomb, self.kill9 = self.kill9, None
+        victims = self.alive_gremlins
+        for g in victims:
+            carried, g.carry = g.carry, None
+            g.die()
+            if carried is not None:
+                self.disks.append(Disk(carried, g.x, g.y - 10))
+            self.bus.emit(Event.GREMLIN_TERMINATED, x=g.x, y=g.y)
+            self._award(Points.SQUASH_CARRIER if carried is not None else Points.SQUASH, g.x, g.y)
+        self.spawn_timer = max(self.spawn_timer, KILL9_SPAWN_PAUSE)
+        self.bus.emit(Event.KILL9_DETONATED, x=bomb.x, y=bomb.y, count=len(victims))
 
     def _collect_powerup(self) -> None:
         powerup, self.powerup = self.powerup, None

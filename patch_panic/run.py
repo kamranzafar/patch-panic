@@ -34,10 +34,15 @@ class Run:
     mode: GameMode = GameMode.CLASSIC
     difficulty: Difficulty = Difficulty.NORMAL
     seed: int | None = None  # None: a fresh random game
+    start_level: int = 1      # a Classic run can start from a checkpoint
+
+    @property
+    def saves_checkpoints(self) -> bool:
+        return self.mode is GameMode.CLASSIC
 
     @classmethod
-    def classic(cls, difficulty: Difficulty = Difficulty.NORMAL) -> Run:
-        return cls(GameMode.CLASSIC, difficulty)
+    def classic(cls, difficulty: Difficulty = Difficulty.NORMAL, start_level: int = 1) -> Run:
+        return cls(GameMode.CLASSIC, difficulty, start_level=start_level)
 
     @classmethod
     def daily(cls, today: date | None = None) -> Run:

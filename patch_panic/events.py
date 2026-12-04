@@ -50,6 +50,8 @@ class Event(Enum):
     SURGE_ZAPPED = auto()        # x, y, chained
     SURGE_CLEARED = auto()       # x, y
     POWERUP_COLLECTED = auto()   # x, y, text
+    KILL9_DETONATED = auto()     # x, y, count (gremlins terminated)
+    GREMLIN_TERMINATED = auto()  # x, y (caught in a KILL -9)
     LEVEL_STARTED = auto()       # level
     PERFECT_LEVEL = auto()       # bonus
     LEVEL_CLEARED = auto()       # bonus
