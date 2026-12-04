@@ -80,6 +80,23 @@ def test_level_config_gets_harder_and_is_capped():
     assert extreme.install_time == pytest.approx(1.1)
 
 
+def test_level_config_ramps_up_then_levels_off():
+    speeds = [LevelConfig.for_level(n).gremlin_speed for n in range(1, 21)]
+    steps = [b - a for a, b in zip(speeds, speeds[1:]) if b != a]
+    assert all(step > 0 for step in steps)
+    assert steps[-1] < steps[0]
+
+
+def test_level_introducing_a_kind_keeps_the_previous_pressure():
+    for kind in Gremlins.ALL[1:]:
+        intro, before = LevelConfig.for_level(kind.first_level), LevelConfig.for_level(kind.first_level - 1)
+        assert intro.spawn_interval == before.spawn_interval
+        assert intro.gremlin_speed == before.gremlin_speed
+        assert intro.install_time == before.install_time
+        assert intro.max_alive == before.max_alive
+        assert intro.gremlins > before.gremlins
+
+
 def test_level_config_rejects_level_zero():
     with pytest.raises(ValueError):
         LevelConfig.for_level(0)

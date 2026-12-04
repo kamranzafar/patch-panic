@@ -21,6 +21,7 @@ in terms of names, and balancing the game only means editing this file.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
@@ -215,19 +216,31 @@ class LevelConfig:
 
     @classmethod
     def _base(cls, level: int) -> LevelConfig:
+        # A level that introduces a new gremlin kind keeps the previous level's
+        # pressure, so the player learns the newcomer without everything else
+        # speeding up at the same time.
+        introduces_kind = level > 1 and any(k.first_level == level for k in Gremlins.ALL)
+        pressure = cls._pressure(level - 1 if introduces_kind else level)
         return cls(
             level=level,
             computers=min(5 + level, 16),
             gremlins=3 + 3 * level,
-            max_alive=min(1 + level, 9),
-            spawn_interval=max(0.45, 2.6 - 0.2 * level),
-            gremlin_speed=min(70 + 9 * level, 170),
-            install_time=max(1.1, 3.2 - 0.18 * level),
-            surge_interval=max(3.0, 13.0 - 1.0 * level),
-            max_surges=1 + level // 3,
-            surge_speed=min(45 + 6 * level, 130),
-            surge_chain=min(0.5, 0.1 + 0.04 * level),
             kinds=tuple(k for k in Gremlins.ALL if k.first_level <= level),
+            **pressure,
+        )
+
+    @staticmethod
+    def _pressure(level: int) -> dict:
+        """How hard a level pushes. The curves rise quickly at first, then level off."""
+        return dict(
+            max_alive=min(2 + level // 2, 9),
+            spawn_interval=max(0.45, 2.6 * 0.92 ** level),
+            gremlin_speed=min(55 + 24 * math.sqrt(level), 170),
+            install_time=max(1.1, 3.4 * 0.94 ** level),
+            surge_interval=3.0 + 10.0 * 0.88 ** level,
+            max_surges=1 + level // 4,
+            surge_speed=min(30 + 21 * math.sqrt(level), 130),
+            surge_chain=min(0.5, 0.1 + 0.03 * level),
         )
 
     @classmethod
