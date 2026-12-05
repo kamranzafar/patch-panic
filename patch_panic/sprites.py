@@ -305,6 +305,94 @@ def floor_tile():
     return rows
 
 
+# --------------------------------------------------------------------------
+# Zone floors (16 x 16 tiles): one per config.ZONES entry, darker and harsher
+# the deeper the run goes. Keep them dark and low in saturation: computers,
+# disks, gremlins and surge warnings must stand out on every one.
+# --------------------------------------------------------------------------
+def server_room_tile():
+    """Raised floor panels with a square of vent holes."""
+    rows = []
+    for y in range(16):
+        row = ""
+        for x in range(16):
+            if x == 0 or y == 0:
+                row += "L"
+            elif x == 1 or y == 1:
+                row += "b"
+            elif 4 <= x <= 12 and 4 <= y <= 12 and x % 2 == 0 and y % 2 == 0:
+                row += "v"
+            elif (x, y) in ((2, 2), (14, 2), (2, 14), (14, 14)):
+                row += "r"
+            else:
+                row += "a"
+        rows.append(row)
+    return rows
+
+
+def data_centre_tile():
+    """Circuit-board traces that join up from tile to tile, with a few solder pads."""
+    grid = [["a"] * 16 for _ in range(16)]
+    for i in range(16):
+        grid[4][i] = "t"   # a bus running across the whole floor
+        grid[i][10] = "t"  # and one running down it
+    for y in range(5, 10):
+        grid[y][3] = "t"   # a branch down to a pad
+    for x in range(11, 14):
+        grid[12][x] = "t"  # a branch across to a pad
+    for cx, cy in ((3, 10), (14, 12)):
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if 0 <= cx + dx < 16 and 0 <= cy + dy < 16:
+                    grid[cy + dy][cx + dx] = "a" if dx == dy == 0 else "p"
+    return ["".join(row) for row in grid]
+
+
+def core_tile():
+    """Diamond plate: raised dashes that alternate direction, on heavy plates."""
+    grid = [["L" if x == 0 or y == 0 else "a" for x in range(16)] for y in range(16)]
+    for cy in range(2):
+        for cx in range(2):
+            ox, oy = 8 * cx + 2, 8 * cy + 2
+            dash = ((1, 1), (2, 2), (3, 3), (4, 4)) if (cx + cy) % 2 == 0 else ((4, 1), (3, 2), (2, 3), (1, 4))
+            for i, (dx, dy) in enumerate(dash):
+                grid[oy + dy][ox + dx] = "h" if i == 0 else "d"
+    return ["".join(row) for row in grid]
+
+
+MELTDOWN_CRACKS = [(2, 2), (3, 3), (4, 3), (5, 4), (5, 5), (6, 6), (7, 7), (8, 7), (9, 8), (10, 9), (12, 9),
+                   (11, 9), (13, 10), (11, 2), (11, 3), (10, 4), (11, 5), (12, 6), (6, 7), (5, 8), (5, 9), (4, 10),
+                   (4, 11), (3, 12)]
+MELTDOWN_EMBERS = [(5, 5), (9, 8), (11, 3), (4, 11)]
+
+
+def meltdown_tile():
+    """Scorched, cracked plates with embers glowing in the cracks."""
+    grid = [["L" if x == 0 or y == 0 else "b" if x == 1 or y == 1 else "a" for x in range(16)] for y in range(16)]
+    for x, y in MELTDOWN_CRACKS:
+        grid[y][x] = "c"
+    for x, y in MELTDOWN_EMBERS:
+        grid[y][x] = "e"
+    return ["".join(row) for row in grid]
+
+
+# (tile, palette) for each zone, in config.ZONES order.
+ZONE_FLOORS = (
+    (floor_tile, {"L": (24, 27, 38), "b": (40, 46, 62), "a": (33, 38, 52), "r": (58, 64, 84)}),
+    (server_room_tile, {"L": (14, 30, 34), "b": (32, 56, 60), "a": (23, 43, 47), "v": (13, 26, 29),
+                        "r": (52, 84, 86)}),
+    (data_centre_tile, {"a": (24, 20, 38), "t": (42, 34, 66), "p": (66, 54, 98)}),
+    (core_tile, {"L": (20, 12, 16), "a": (36, 22, 28), "d": (25, 14, 18), "h": (66, 40, 48)}),
+    (meltdown_tile, {"L": (12, 9, 9), "b": (32, 23, 21), "a": (25, 18, 18), "c": (9, 5, 5),
+                     "e": (120, 40, 20)}),
+)
+
+
+def floor_name(zone: int) -> str:
+    """Sprite name of a zone's floor tile; the first zone keeps the original name, `floor`."""
+    return "floor" if zone == 0 else f"floor_{zone}"
+
+
 def build_all():
     """Return {name: 1x Surface} for every sprite."""
     s = {}
@@ -335,8 +423,8 @@ def build_all():
     s["star1"] = grid_to_surface(["".join(r) for r in twinkle], STAR_PAL)
     s["cursor"] = grid_to_surface(CURSOR, CURSOR_PAL)
     s["cursor_hit"] = grid_to_surface(CURSOR, CURSOR_HIT_PAL)
-    s["floor"] = grid_to_surface(floor_tile(), {"L": (24, 27, 38), "b": (40, 46, 62),
-                                                "a": (33, 38, 52), "r": (58, 64, 84)})
+    for zone, (tile, palette) in enumerate(ZONE_FLOORS):
+        s[floor_name(zone)] = grid_to_surface(tile(), palette)
     return s
 
 

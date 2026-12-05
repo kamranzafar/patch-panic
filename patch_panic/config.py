@@ -168,6 +168,49 @@ def checkpoints_up_to(level: int) -> list[int]:
     return [n for n in range(2, level + 1) if is_checkpoint(n)]
 
 
+# --- Zones -----------------------------------------------------------------------
+# Every ZONE_LENGTH levels the run moves deeper into the building: a new floor,
+# new ambience. The last zone never ends, so the deepest levels stay the darkest.
+ZONE_LENGTH = 10
+
+
+@dataclass(frozen=True)
+class Zone:
+    """How a stretch of levels looks. Its floor tile is authored in sprites.py."""
+    name: str
+    cable: tuple[int, int, int]                # network cables on this floor
+    led: tuple[int, int, int] | None = None    # server racks along the side walls, with blinking lights
+    vignette: int = 0                          # how dark the corners get (alpha, 0-255)
+    alarm: tuple[int, int, int] | None = None  # a slow glow pulsing in from the edges
+
+
+ZONES = (
+    Zone("Office", cable=Color.CABLE),
+    Zone("Server Room", cable=(48, 78, 82), led=(80, 220, 140)),
+    Zone("Data Centre", cable=(70, 60, 100), led=(110, 170, 255), vignette=90),
+    Zone("Core", cable=(86, 56, 66), led=(255, 170, 60), vignette=120),
+    Zone("Meltdown", cable=(84, 58, 56), led=(255, 90, 50), vignette=140, alarm=(255, 60, 30)),
+)
+
+
+def zone_index(level: int) -> int:
+    """Which of ZONES a level is in (0-based); every level past the last boundary stays in the last zone."""
+    return min((level - 1) // ZONE_LENGTH, len(ZONES) - 1)
+
+
+def zone_for_level(level: int) -> Zone:
+    return ZONES[zone_index(level)]
+
+
+def zone_title(level: int) -> str:
+    return f"Zone {zone_index(level) + 1}: {zone_for_level(level).name}"
+
+
+def starts_zone(level: int) -> bool:
+    """True for the first level of every zone after the first (11, 21, 31, 41)."""
+    return level > 1 and zone_index(level) != zone_index(level - 1)
+
+
 # --- Save file -------------------------------------------------------------------
 LEADERBOARD_SIZE = 10
 INITIALS_LENGTH = 3
