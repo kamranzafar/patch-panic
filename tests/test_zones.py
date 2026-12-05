@@ -126,3 +126,24 @@ def test_office_floor_is_unchanged(renderer):
 def test_deeper_zones_get_wall_racks_with_lights(renderer):
     renderer._level_background(world_at(21))
     assert renderer._rack_lights[2]
+
+
+# --- banners ---------------------------------------------------------------------------
+def test_a_banner_waits_for_the_one_on_screen():
+    effects = Effects()
+    effects.show_banner("ENTERING ZONE 2: SERVER ROOM")
+    effects.show_banner("NEW THREAT: Splitter!")
+    assert effects.banner.text == "ENTERING ZONE 2: SERVER ROOM"
+    effects.update(effects.banner.life + 0.01)
+    assert effects.banner.text == "NEW THREAT: Splitter!"
+    effects.update(effects.banner.life + 0.01)
+    assert effects.banner is None
+
+
+def test_clearing_effects_drops_queued_banners():
+    effects = Effects()
+    effects.show_banner("one")
+    effects.show_banner("two")
+    effects.clear()
+    effects.update(10)
+    assert effects.banner is None

@@ -63,6 +63,7 @@ class Effects:
         self.particles: list[Particle] = []
         self.popups: list[Popup] = []
         self.banner: Banner | None = None
+        self.queued_banners: list[str] = []  # wait their turn, so one banner never hides another
         self.motion = True     # screen shake and hit-stop (a player setting)
         self.shake = 0.0       # seconds of screen shake left
         self.hitstop = 0.0     # seconds the world stays paused for impact
@@ -149,7 +150,10 @@ class Effects:
             self.hitstop = max(self.hitstop, hitstop)
 
     def show_banner(self, text: str) -> None:
-        self.banner = Banner(text)
+        if self.banner:
+            self.queued_banners.append(text)
+        else:
+            self.banner = Banner(text)
 
     def popup(self, x: float, y: float, text: str, color) -> None:
         self.popups.append(Popup(x, y, text, color))
@@ -158,6 +162,7 @@ class Effects:
         self.particles.clear()
         self.popups.clear()
         self.banner = None
+        self.queued_banners.clear()
         self.shake = self.hitstop = 0.0
 
     def update(self, dt: float) -> None:
@@ -176,4 +181,4 @@ class Effects:
         if self.banner:
             self.banner.life -= dt
             if self.banner.life <= 0:
-                self.banner = None
+                self.banner = Banner(self.queued_banners.pop(0)) if self.queued_banners else None
