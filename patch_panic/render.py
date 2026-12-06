@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import dataclass
 
 import pygame
 
 from . import sprites
 from .config import (ATTENTION_RADIUS, BLOAT, DISK_BLINK_TIME, DYING_TIME, HEIGHT, HUD_HEIGHT, INSTALL_WARN_TIME,
-                     KILL9_BLINK_TIME, KILL9_TIME, OS_COLORS, SABOTAGE_TIME, WIDTH, Color, Gremlins)
+                     KILL9_BLINK_TIME, KILL9_TIME, OS_COLORS, SABOTAGE_TIME, WIDTH, ZONES, Color, Gremlins, Zone,
+                     zone_index)
 from .effects import Effects
 from .entities import Computer, Disk, Gremlin, GremlinState, Honeypot, Kill9Bomb, Point, PowerUp, Surge
 from .world import World
@@ -38,13 +40,31 @@ class Fonts:
         self.small = pygame.font.Font(None, 22)
 
 
+@dataclass
+class RackLight:
+    """One blinking light on a zone's wall racks."""
+    rect: pygame.Rect
+    period: float  # seconds per blink
+    phase: float   # seconds
+
+
+RACK_WIDTH = 18          # server racks along the left and right walls
+RACK_LIGHT_SIZE = 3
+RACK_LIGHT_SPACING = 14
+ALARM_ALPHA = 70         # strongest edge glow of a zone with an alarm
+ALARM_PULSE_SPEED = 2.4  # radians per second: one slow pulse every ~2.6 s
+
+
 class Renderer:
     def __init__(self, surface: pygame.Surface, art: dict[str, pygame.Surface]) -> None:
         self.surface = surface
         self.art = art
         self.fonts = Fonts()
         self._flipped: dict[str, pygame.Surface] = {}
-        self._floor = self._build_floor()
+        self._floor = self._build_floor("floor")
+        self._zone_floors: dict[int, pygame.Surface] = {}
+        self._rack_lights: dict[int, list[RackLight]] = {}
+        self._alarm_glows: dict[int, pygame.Surface] = {}
         self._ice = self._build_ice_bubble()
         self._level_bg: pygame.Surface | None = None
         self._level_bg_world: World | None = None
@@ -71,9 +91,9 @@ class Renderer:
         self.surface.blit(image, rect)
         return rect
 
-    def _build_floor(self) -> pygame.Surface:
+    def _build_floor(self, sprite: str) -> pygame.Surface:
         floor = pygame.Surface((WIDTH, HEIGHT))
-        tile = self.art["floor"]
+        tile = self.art[sprite]
         for ty in range(0, HEIGHT, tile.get_height()):
             for tx in range(0, WIDTH, tile.get_width()):
                 floor.blit(tile, (tx, ty))
@@ -87,12 +107,77 @@ class Renderer:
         pygame.draw.arc(ice, (*Color.WHITE, 220), (10, 10, 30, 30), 1.7, 2.8, 3)
         return ice
 
+    # ---------------------------------------------------------------- zones
+    def _zone_floor(self, zone: int) -> pygame.Surface:
+        """A zone's tiled floor with its wall racks and vignette, built the first time the zone is reached."""
+        if zone not in self._zone_floors:
+            config = ZONES[zone]
+            floor = self._floor.copy() if zone == 0 else self._build_floor(sprites.floor_name(zone))
+            if config.led:
+                self._build_racks(floor, zone, config)
+            if config.vignette:
+                floor.blit(self._edge_glow(Color.BLACK, config.vignette), (0, 0))
+            self._zone_floors[zone] = floor
+        return self._zone_floors[zone]
+
+    def _build_racks(self, floor: pygame.Surface, zone: int, config: Zone) -> None:
+        """Draw racks down both side walls, with every light dark; draw_zone_ambience lights them."""
+        body = sprites.shade(config.led, 0.08)
+        edge = sprites.shade(config.led, 0.22)
+        unlit = sprites.shade(config.led, 0.3)
+        rng = random.Random(zone)  # the same lights blink the same way every time
+        lights = []
+        for left in (0, WIDTH - RACK_WIDTH):
+            rack = pygame.Rect(left, HUD_HEIGHT, RACK_WIDTH, HEIGHT - HUD_HEIGHT)
+            floor.fill(body, rack)
+            pygame.draw.line(floor, edge, (rack.right - 1 if left == 0 else rack.x, rack.y),
+                             (rack.right - 1 if left == 0 else rack.x, rack.bottom))
+            for y in range(HUD_HEIGHT + 10, HEIGHT - 8, RACK_LIGHT_SPACING):
+                pygame.draw.line(floor, edge, (rack.x + 2, y - 4), (rack.right - 3, y - 4))  # a shelf
+                for x in (left + 4, left + RACK_WIDTH - 4 - RACK_LIGHT_SIZE):
+                    rect = pygame.Rect(x, y, RACK_LIGHT_SIZE, RACK_LIGHT_SIZE)
+                    floor.fill(unlit, rect)
+                    if rng.random() < 0.6:  # not every slot has a busy light
+                        lights.append(RackLight(rect, rng.uniform(0.6, 2.4), rng.uniform(0, 2.4)))
+        self._rack_lights[zone] = lights
+
+    @staticmethod
+    def _edge_glow(color, strength: int) -> pygame.Surface:
+        """A full-screen layer in `color` that is clear in the middle and fades in towards the edges."""
+        w, h = 48, 32  # computed small, then smoothly scaled up
+        small = pygame.Surface((w, h), pygame.SRCALPHA)
+        for y in range(h):
+            for x in range(w):
+                dx, dy = (x + 0.5) / w * 2 - 1, (y + 0.5) / h * 2 - 1
+                d = math.hypot(dx, dy) / math.sqrt(2)  # 0 at the centre, 1 in the corners
+                fade = max(0.0, (d - 0.45) / 0.55)
+                small.set_at((x, y), (*color, round(strength * fade * fade)))
+        return pygame.transform.smoothscale(small, (WIDTH, HEIGHT))
+
+    def _alarm_glow(self, zone: int) -> pygame.Surface:
+        if zone not in self._alarm_glows:
+            self._alarm_glows[zone] = self._edge_glow(ZONES[zone].alarm, ALARM_ALPHA)
+        return self._alarm_glows[zone]
+
+    def draw_zone_ambience(self, zone: int, t: float) -> None:
+        """What moves on a zone's floor: blinking rack lights and, in the last zone, the alarm glow."""
+        config = ZONES[zone]
+        if config.led:
+            for light in self._rack_lights.get(zone, ()):
+                if (t + light.phase) % light.period < light.period * 0.5:
+                    self.surface.fill(config.led, light.rect)
+        if config.alarm:
+            glow = self._alarm_glow(zone)
+            glow.set_alpha(round(255 * (0.3 + 0.7 * (0.5 + 0.5 * math.sin(t * ALARM_PULSE_SPEED)))))
+            self.surface.blit(glow, (0, 0))
+
     def _level_background(self, world: World) -> pygame.Surface:
-        """Floor plus network cables, cached per level."""
+        """The zone's floor plus this level's network cables, cached per level."""
         if self._level_bg_world is not world:
-            self._level_bg = self._floor.copy()
+            zone = zone_index(world.level)
+            self._level_bg = self._zone_floor(zone).copy()
             for a, b in world.cables:
-                pygame.draw.line(self._level_bg, Color.CABLE, a.cable_anchor(), b.cable_anchor(), 3)
+                pygame.draw.line(self._level_bg, ZONES[zone].cable, a.cable_anchor(), b.cable_anchor(), 3)
             self._level_bg_world = world
         return self._level_bg
 
@@ -116,6 +201,7 @@ class Renderer:
 
     def _draw_world(self, world: World, effects: Effects, t: float) -> None:
         self.surface.blit(self._level_background(world), (0, 0))
+        self.draw_zone_ambience(zone_index(world.level), t)
         if world.is_shielded and (world.shield_timer > 2 or int(t * 6) % 2):
             for a, b in world.cables:
                 pygame.draw.line(self.surface, Color.ICE, a.cable_anchor(), b.cable_anchor(), 3)

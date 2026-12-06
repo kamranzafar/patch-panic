@@ -52,6 +52,13 @@ Each kind of gremlin has its own colour, and new kinds join in as the levels go 
 | Saboteur  | Purple, red horns          | 13         | Chews a network cable until it sparks a surge (the cable flashes just before) |
 | Scavenger | Dark green, yellow horns   | 17         | Steals OS disks left on the floor (once they can be put back) and runs off with them; with none around it chews a cable first, then waits for a disk to pop out |
 
+Every ten levels the run goes deeper into the building, and the floor changes
+to show it: the **Office** (levels 1–10), the **Server Room** (11–20), the
+**Data Centre** (21–30), the **Core** (31–40) and finally **Meltdown** (41 on),
+which never ends. Deeper zones have server racks with blinking lights down the
+walls and darker corners, and in Meltdown an alarm glow pulses in from the edges.
+A banner announces each new zone, and the level-cleared screen warns you just before one.
+
 ## Modes
 
 - **Classic** – endless levels at the difficulty chosen in Settings
