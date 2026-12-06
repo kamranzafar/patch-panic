@@ -15,7 +15,6 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """Tests for the scripted world and the tutorial's step-by-step flow."""
-from types import SimpleNamespace
 
 import pytest
 
@@ -30,6 +29,17 @@ from patch_panic.tutorial import STEP_PAUSE, FryStep, PatchStep, RescueStep, Sur
 from patch_panic.world import Outcome, World
 
 
+class FakeSounds:
+    """Remembers what would have been played."""
+
+    def __init__(self):
+        self.muted = False
+        self.played = []
+
+    def play(self, name):
+        self.played.append(name)
+
+
 class FakeApp:
     """Just enough of `App` for scenes to run without a window."""
 
@@ -38,7 +48,7 @@ class FakeApp:
         self.effects = Effects()
         self.settings = Settings()
         self.save = SaveStore(tmp_path / "save.json")
-        self.sounds = SimpleNamespace(muted=False)
+        self.sounds = FakeSounds()
         self.scene = None
         self.titles = 0
 
@@ -49,6 +59,9 @@ class FakeApp:
 
     def show_title(self):
         self.titles += 1
+
+    def save_settings(self):
+        pass
 
     def show_toast(self, text):
         self.toast = text

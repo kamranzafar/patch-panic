@@ -109,10 +109,16 @@ class Button:
     action: Callable[[], None]
     hotkey: int | None = None
     selected: Callable[[], bool] = lambda: False
+    back: bool = False  # leaves a screen or cancels: it clicks with a lower tone
 
     @property
     def hot(self) -> bool:
         return self.rect.collidepoint(pygame.mouse.get_pos())
+
+    def press(self, app: App) -> None:
+        """A soft click, then the button's action."""
+        app.sounds.play("back" if self.back else "click")
+        self.action()
 
 
 class MenuScene(Scene):
@@ -124,9 +130,9 @@ class MenuScene(Scene):
 
     def add_button(self, rect: tuple[int, int, int, int], label: str | Callable[[], str],
                    action: Callable[[], None], hotkey: int | None = None,
-                   selected: Callable[[], bool] = lambda: False) -> Button:
+                   selected: Callable[[], bool] = lambda: False, back: bool = False) -> Button:
         text = label if callable(label) else (lambda: label)
-        button = Button(pygame.Rect(rect), text, action, hotkey, selected)
+        button = Button(pygame.Rect(rect), text, action, hotkey, selected, back)
         self.buttons.append(button)
         return button
 
@@ -134,12 +140,12 @@ class MenuScene(Scene):
         if is_left_click(event):
             for button in self.buttons:
                 if button.rect.collidepoint(event.pos):
-                    button.action()
+                    button.press(self.app)
                     return
         elif event.type == pygame.KEYDOWN:
             for button in self.buttons:
                 if button.hotkey is not None and event.key == button.hotkey:
-                    button.action()
+                    button.press(self.app)
                     return
 
     def draw_buttons(self, renderer: Renderer) -> None:
@@ -251,14 +257,14 @@ class CheckpointScene(MenuScene):
             rect = button_row(count, 150, 14, 220 + row * 62, 48)[col]
             self.add_button(rect, f"Level {level}", lambda n=level: self.start(n),
                             selected=lambda n=level: n == self.furthest)
-        self.add_button(((WIDTH - 160) // 2, 520, 160, 44), "Back", app.show_title)
+        self.back_button = self.add_button(((WIDTH - 160) // 2, 520, 160, 44), "Back", app.show_title, back=True)
 
     def start(self, level: int) -> None:
         self.app.start_game(Run.classic(self.difficulty, start_level=level))
 
     def handle_event(self, event):
         if is_key(event, pygame.K_ESCAPE):
-            self.app.show_title()
+            self.back_button.press(self.app)
         elif is_key(event, pygame.K_RETURN, pygame.K_KP_ENTER):
             self.start(self.furthest)
         else:
@@ -297,6 +303,8 @@ class SettingsScene(MenuScene):
         buttons = [self.add_button(((WIDTH - 460) // 2, 100 + i * 46, 460, 38), label, callback)
                    for i, (label, callback) in enumerate(rows)]
         self.volume_button = buttons[6]
+        self.back_button = buttons[-1]
+        self.back_button.back = True
 
     @property
     def captures_keys(self) -> bool:
@@ -333,10 +341,11 @@ class SettingsScene(MenuScene):
                 self.app.save_settings()
             self.rebinding = None
         elif is_key(event, pygame.K_ESCAPE):
-            self._close()
+            self.back_button.press(self.app)
         elif is_key(event, pygame.K_LEFT, pygame.K_RIGHT):
             self._change_volume(1 if event.key == pygame.K_RIGHT else -1)
         elif is_left_click(event) and self.volume_button.rect.collidepoint(event.pos):
+            self.app.sounds.play("click")
             self._change_volume(1 if event.pos[0] >= self.volume_button.rect.centerx else -1)
         else:
             self.rebinding = None
@@ -358,7 +367,7 @@ class LeaderboardScene(MenuScene):
         self.tab = 0
         for i, (rect, label) in enumerate(zip(button_row(2, 200, 14, 100, 42), self.TABS)):
             self.add_button(rect, label, lambda i=i: self._select(i), selected=lambda i=i: self.tab == i)
-        self.add_button((60, 572, 160, 44), "Back", app.show_title)
+        self.back_button = self.add_button((60, 572, 160, 44), "Back", app.show_title, back=True)
 
     def _select(self, tab: int) -> None:
         self.tab = tab
@@ -370,7 +379,7 @@ class LeaderboardScene(MenuScene):
 
     def handle_event(self, event):
         if is_key(event, pygame.K_ESCAPE):
-            self.app.show_title()
+            self.back_button.press(self.app)
         elif is_key(event, pygame.K_TAB, pygame.K_LEFT, pygame.K_RIGHT):
             self.tab = 1 - self.tab
         else:
@@ -418,7 +427,7 @@ class PlayScene(Scene):
         self.confirming_quit = False  # the "quit to title?" dialog is open
         quit_rect, resume_rect = button_row(2, 180, 24, QUIT_DIALOG_BUTTONS_Y, 44)
         self.quit_button = Button(pygame.Rect(quit_rect), lambda: self.QUIT_LABEL, lambda: self.quit_run())
-        self.resume_button = Button(pygame.Rect(resume_rect), lambda: "Resume (Esc)", self._resume)
+        self.resume_button = Button(pygame.Rect(resume_rect), lambda: "Resume (Esc)", self._resume, back=True)
         app.effects.clear()
         if starts_zone(level) or (level == run.start_level and zone_index(level) > 0):
             app.effects.show_banner(f"ENTERING {zone_title(level).upper()}")
@@ -451,13 +460,13 @@ class PlayScene(Scene):
 
     def _handle_quit_dialog(self, event) -> None:
         if is_key(event, pygame.K_y, pygame.K_RETURN, pygame.K_KP_ENTER):
-            self.quit_button.action()
+            self.quit_button.press(self.app)
         elif is_key(event, pygame.K_ESCAPE, pygame.K_n):
-            self.resume_button.action()
+            self.resume_button.press(self.app)
         elif is_left_click(event):
             for button in (self.quit_button, self.resume_button):
                 if button.rect.collidepoint(event.pos):
-                    button.action()
+                    button.press(self.app)
 
     def handle_event(self, event):
         if self.confirming_quit:

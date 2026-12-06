@@ -87,6 +87,9 @@ game: calm on the menus, drums once a level starts, busier from level 7, and
 faster when one more lost machine would end the level. It drops right down
 while paused.
 
+Menu buttons give a soft click, with a lower tone for Back and Resume
+(Esc too). Mute silences them with everything else.
+
 Runs on macOS, Windows and Linux. Graphics are pixel-art sprites (see below);
 sound effects and music are synthesised at startup (no audio files).
 

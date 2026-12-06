@@ -29,7 +29,8 @@ import pygame
 from .config import COMBO_MAX
 from .events import Event, EventBus
 
-# name -> (segments, volume). A segment is (start_hz, end_hz, seconds[, noise]).
+# name -> (segments, volume). A segment is (start_hz, end_hz, seconds[, wave]): a square wave unless wave is
+# "noise" (a held-noise crackle) or "sine" (a soft, round tone).
 SOUND_DEFS = {
     "squash": ([(520, 110, 0.12)], 0.3),
     "restore": ([(440, 660, 0.08), (660, 990, 0.1)], 0.3),
@@ -41,14 +42,17 @@ SOUND_DEFS = {
     "gameover": ([(400, 300, 0.2), (300, 200, 0.2), (200, 80, 0.4)], 0.3),
     "powerup": ([(660, 660, 0.06), (880, 880, 0.06), (1100, 1100, 0.06), (1320, 1760, 0.15)], 0.25),
     "zap": ([(1200, 2600, 0.09)], 0.2),
-    "fry": ([(4000, 600, 0.35, True)], 0.3),
+    "fry": ([(4000, 600, 0.35, "noise")], 0.3),
     "warn": ([(300, 340, 0.07), (300, 340, 0.07)], 0.12),
     "steal": ([(500, 1100, 0.07), (1100, 700, 0.05)], 0.22),
-    "clank": ([(1500, 1400, 0.03, True), (900, 700, 0.06)], 0.22),
-    "kill9": ([(1800, 300, 0.08), (3000, 80, 0.45, True)], 0.35),
+    "clank": ([(1500, 1400, 0.03, "noise"), (900, 700, 0.06)], 0.22),
+    "kill9": ([(1800, 300, 0.08), (3000, 80, 0.45, "noise")], 0.35),
     "split": ([(300, 600, 0.05), (300, 600, 0.05)], 0.2),
     "threat": ([(220, 220, 0.12), (165, 165, 0.12), (220, 220, 0.12), (165, 165, 0.2)], 0.22),
     "perfect": ([(784, 784, 0.08), (988, 988, 0.08), (1175, 1175, 0.08), (1568, 1568, 0.25)], 0.3),
+    # menu buttons: heard all the time, so a short, quiet sine tick; "back" is lower than "click"
+    "click": ([(1400, 1100, 0.03, "sine")], 0.12),
+    "back": ([(700, 520, 0.04, "sine")], 0.12),
     # combo2..comboN: a blip that climbs a semitone-ish step with each link
     **{f"combo{n}": ([(700 * 1.12 ** n, 900 * 1.12 ** n, 0.06)], 0.18) for n in range(2, COMBO_MAX + 1)},
 }
@@ -80,22 +84,23 @@ MIXER_SETTINGS = dict(frequency=22050, size=-16, channels=1, buffer=512)
 
 
 def synthesize(segments, volume: float, rate: int, channels: int) -> bytes:
-    """Render square-wave sweeps (or held-noise crackle) to 16-bit PCM."""
+    """Render square-wave sweeps (or held-noise crackle, or sine tones) to 16-bit PCM."""
     buf = array.array("h")
     phase = 0.0
     noise = 1
-    for f0, f1, duration, *is_noise in segments:
+    for f0, f1, duration, *wave_kind in segments:
+        kind = wave_kind[0] if wave_kind else "square"
         n = int(rate * duration)
         for i in range(n):
             freq = f0 + (f1 - f0) * i / n
             envelope = min(1.0, i / 80) * (1 - i / n)
-            if is_noise:
+            if kind == "noise":
                 if i % max(1, int(rate / freq)) == 0:
                     noise = random.choice((-1, 1))
                 wave = noise
             else:
                 phase += math.tau * freq / rate
-                wave = 1 if math.sin(phase) > 0 else -1
+                wave = math.sin(phase) if kind == "sine" else (1 if math.sin(phase) > 0 else -1)
             buf.extend([int(wave * envelope * volume * 32767)] * channels)
     return buf.tobytes()
 
