@@ -114,6 +114,7 @@ class Renderer:
         self._level_bg_world: World | None = None
         self._shake_layer = pygame.Surface((WIDTH, HEIGHT))
         self.colourblind = False  # stamp a shape on disks and computers (a player setting)
+        self.reduced_motion = False  # calm ambience: steady lights, no pulsing, bubbling or swelling (a setting)
 
     # -------------------------------------------------------------- helpers
     def sprite(self, name: str, flip: bool = False) -> pygame.Surface:
@@ -208,11 +209,16 @@ class Renderer:
         config = ZONES[zone]
         if config.led:
             for light in self._rack_lights.get(zone, ()):
-                if (t + light.phase) % light.period < light.period * 0.5:
+                if self.reduced_motion:
+                    lit = light.phase < light.period * 0.5  # some on, some off, and staying that way
+                else:
+                    lit = (t + light.phase) % light.period < light.period * 0.5
+                if lit:
                     self.surface.fill(config.led, light.rect)
         if config.alarm:
+            pulse = 0.5 if self.reduced_motion else 0.5 + 0.5 * math.sin(t * ALARM_PULSE_SPEED)
             glow = self._alarm_glow(zone)
-            glow.set_alpha(round(255 * (0.3 + 0.7 * (0.5 + 0.5 * math.sin(t * ALARM_PULSE_SPEED)))))
+            glow.set_alpha(round(255 * (0.3 + 0.7 * pulse)))
             self.surface.blit(glow, (0, 0))
 
     @staticmethod
@@ -329,7 +335,7 @@ class Renderer:
     def draw_computer(self, c: Computer, t: float) -> None:
         x, y = c.x, c.y
         bloated = c.os == BLOAT and not c.is_rebooting
-        swell = bloat_swell(c.infected_for) if bloated else 0
+        swell = bloat_swell(c.infected_for) if bloated and not self.reduced_motion else 0
         pygame.draw.ellipse(self.surface, Color.SHADOW, (x - 38 - swell, y + 25, 76 + 2 * swell, 16))
         case = f"computer_{c.native}"
         if swell:
@@ -362,7 +368,7 @@ class Renderer:
     def draw_bloat_screen(self, c: Computer, screen: pygame.Rect) -> None:
         """BloatOS at work: the screen flickers and pop-up windows pile up behind its logo."""
         f = c.infected_for
-        flicker = int(f * 3) % 2 == 0
+        flicker = not self.reduced_motion and int(f * 3) % 2 == 0
         self.draw_bloat_popups(c, screen, list(bloat_popups(f)), Color.BLOAT_SCREEN_ALT if flicker
                                else Color.BLOAT_SCREEN)
 
@@ -386,8 +392,8 @@ class Renderer:
         self.blit_center(self.art[f"logo_{c.os}"], screen.center)
 
     def restore_close_time(self, c: Computer) -> float:
-        """How long the pop-ups take to slam shut after a restore (skipped if there were none)."""
-        return 0.0 if c.cleared_infection <= 0 else RESTORE_CLOSE_TIME
+        """How long the pop-ups take to slam shut after a restore: none to close, or reduced motion, skips it."""
+        return 0.0 if self.reduced_motion or c.cleared_infection <= 0 else RESTORE_CLOSE_TIME
 
     def draw_restore(self, c: Computer, screen: pygame.Rect) -> None:
         """After a restore: BloatOS's pop-ups slam shut, the machine's own OS boots, then it blinks."""
@@ -411,11 +417,13 @@ class Renderer:
             return
         blink = min(1.0, (age - close - RESTORE_BOOT_TIME) / RESTORE_BLINK_TIME)
         overlay = pygame.Surface(screen.size, pygame.SRCALPHA)
-        overlay.fill((255, 255, 255, round(200 * (1 - blink))))
+        overlay.fill((255, 255, 255, round((90 if self.reduced_motion else 200) * (1 - blink))))
         self.surface.blit(overlay, screen)
 
     def draw_bloat_overflow(self, c: Computer, screen: pygame.Rect) -> None:
         """What spills out of a machine that has been infected a while: bubbles, then escaping pop-ups."""
+        if self.reduced_motion:
+            return
         f = c.infected_for
         for j in range(bloat_bubbles(f)):
             period = 1.8 + 0.4 * j

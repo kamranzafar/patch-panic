@@ -77,7 +77,8 @@ A banner announces each new zone, and the level-cleared screen warns you just be
   from a surge that gets through (reboot and ejected OS), grab the patch.
 
 Settings also has a colourblind mode (a shape on every OS disk and stripe),
-screen shake, pausing when the window loses focus, background music on/off and
+screen shake, reduced motion (steady rack lights, no pulsing alarm, no bubbling,
+swelling or flickering infected machines), pausing when the window loses focus, background music on/off and
 its volume (click either half of the button, or press Left / Right), and
 rebindable keys.
 

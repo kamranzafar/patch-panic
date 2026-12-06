@@ -100,6 +100,7 @@ class App:
     def apply_settings(self) -> None:
         self.effects.motion = self.settings.screen_shake
         self.renderer.colourblind = self.settings.colourblind
+        self.renderer.reduced_motion = self.settings.reduced_motion
         self.music.enabled = self.settings.music
         self.music.volume = self.settings.music_volume / 100
 

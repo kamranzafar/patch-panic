@@ -15,22 +15,26 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
-"""BloatOS on an infected computer and the boot-up after a restore."""
+"""BloatOS on an infected computer, the boot-up after a restore, and the reduced-motion setting."""
 import random
+from types import SimpleNamespace
 
 import pygame
 import pytest
 
 from patch_panic import sprites
+from patch_panic.app import App
 from patch_panic.config import (BLOAT, BLOAT_BUBBLES_FROM, BLOAT_ESCAPE_FROM, BLOAT_ESCAPE_PERIOD, BLOAT_ESCAPE_TIME,
                                 BLOAT_MAX_BUBBLES, BLOAT_MAX_POPUPS, BLOAT_POPUP_INTERVAL, BLOAT_POPUP_TEXT,
                                 BLOAT_SWELL_FROM, BLOAT_SWELL_FULL, BLOAT_SWELL_MAX, OS_COLORS, RESTORE_CLOSE_TIME,
                                 RESTORE_TIME, Color)
+from patch_panic.effects import Effects
 from patch_panic.entities import Computer
 from patch_panic.events import EventBus
 from patch_panic.render import (POPUP_SPOTS, POPUP_TITLES, Renderer, bloat_bubbles, bloat_escape, bloat_popups,
                                 bloat_swell)
 from patch_panic.run import Run
+from patch_panic.settings import Settings
 from patch_panic.world import World
 
 
@@ -185,3 +189,68 @@ def test_popups_close_before_the_os_boots(renderer):
     renderer.draw_computer(c, t=0)
     r, g, b = OS_COLORS[0]
     assert renderer.surface.get_at((screen.x + 1, screen.y + 1))[:3] == (r // 5, g // 5, b // 5)
+
+
+# --- reduced motion ----------------------------------------------------------------------
+@pytest.fixture
+def calm(renderer):
+    renderer.reduced_motion = True
+    yield renderer
+    renderer.reduced_motion = False
+
+
+def test_reduced_motion_keeps_an_infection_on_its_screen(calm):
+    c = infected(infected_for=30.0)  # long enough for every effect
+    calm.surface.fill((1, 2, 3))
+    for t in (0.0, 0.7, 1.9):
+        c.infected_for = 30.0 + t
+        calm.draw_computer(c, t=t)
+    above = [(x, y) for x in range(c.x - 50, c.x + 50, 3) for y in range(c.y - 110, c.y - 42, 3)]
+    assert all(calm.surface.get_at(p)[:3] == (1, 2, 3) for p in above)  # no bubbles, no escaping pop-ups
+    beside = [(c.x - 40, c.y), (c.x + 39, c.y)]  # where a swollen case would reach
+    assert all(calm.surface.get_at(p)[:3] == (1, 2, 3) for p in beside)
+
+
+def test_reduced_motion_stops_the_flicker(calm):
+    c = infected()
+    screen_corner = (c.x - 26, c.y - 2)
+    colours = set()
+    for f in (12.0, 12.2, 12.4, 12.6):
+        c.infected_for = f
+        calm.draw_computer(c, t=f)
+        colours.add(tuple(calm.surface.get_at(screen_corner)))
+    assert len(colours) == 1
+
+
+def test_reduced_motion_skips_the_popups_slamming_shut(calm):
+    c = infected()
+    c.restore()
+    assert calm.restore_close_time(c) == 0
+
+
+def zone_frames(renderer, level, times):
+    world = World(level, 0, EventBus(), random.Random(level), Run().level_config(level))
+    world.computers.clear()  # just the floor and its ambience
+    world.cables.clear()
+    frames = []
+    for t in times:
+        renderer.draw_world(world, Effects(), t)
+        frames.append(pygame.image.tobytes(renderer.surface, "RGB"))
+    return frames
+
+
+def test_reduced_motion_holds_the_zone_ambience_still(calm):
+    frames = zone_frames(calm, 41, (0.0, 0.37, 0.9, 1.6))  # Meltdown: rack lights and the alarm glow
+    assert all(frame == frames[0] for frame in frames)
+
+
+def test_the_zone_ambience_moves_without_reduced_motion(renderer):
+    frames = zone_frames(renderer, 41, (0.0, 0.37, 0.9, 1.6))
+    assert len(set(frames)) > 1
+
+
+def test_reduced_motion_is_a_saved_setting_the_renderer_follows():
+    app = SimpleNamespace(settings=Settings(reduced_motion=True), effects=SimpleNamespace(),
+                          renderer=SimpleNamespace(), music=SimpleNamespace())
+    App.apply_settings(app)
+    assert app.renderer.reduced_motion

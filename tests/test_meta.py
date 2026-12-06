@@ -72,7 +72,8 @@ def test_world_uses_given_config():
 
 # --- settings ---------------------------------------------------------------------------
 def test_settings_round_trip():
-    settings = Settings(Difficulty.RELAXED, colourblind=True, screen_shake=False, music=False, music_volume=30)
+    settings = Settings(Difficulty.RELAXED, colourblind=True, screen_shake=False, reduced_motion=True, music=False,
+                        music_volume=30)
     settings.keys[Action.PAUSE] = 32
     assert Settings.from_dict(json.loads(json.dumps(settings.to_dict()))) == settings
 
@@ -89,6 +90,7 @@ def test_settings_ignore_bad_values(data):
 def test_older_settings_get_music_on():
     settings = Settings.from_dict({"colourblind": True})
     assert settings.music and settings.music_volume == DEFAULT_MUSIC_VOLUME
+    assert not settings.reduced_motion
 
 
 @pytest.mark.parametrize("stored, expected", [(150, 100), (-5, 0), (37, 40), (55.0, 60)])
