@@ -40,7 +40,8 @@ level and never overlapping. Click one for bonus points plus a random power-up:
 An infected machine gets visibly worse the longer it is left alone: pop-up
 windows pile up on its screen, then bubbles rise out of the case, pop-ups
 escape into the room, and finally the case starts to swell. Restoring its OS
-disk clears all of it.
+disk clears all of it: the pop-ups slam shut, the machine's own OS boots up,
+and it is counted as clean straight away.
 
 Keep at least half your machines clean to survive each level. Finish a level
 with every machine clean for a **perfect bonus** and a safety net: the next

@@ -15,7 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
-"""BloatOS on an infected computer: it gets visibly worse the longer it is left alone."""
+"""BloatOS on an infected computer and the boot-up after a restore."""
 import random
 
 import pygame
@@ -24,7 +24,8 @@ import pytest
 from patch_panic import sprites
 from patch_panic.config import (BLOAT, BLOAT_BUBBLES_FROM, BLOAT_ESCAPE_FROM, BLOAT_ESCAPE_PERIOD, BLOAT_ESCAPE_TIME,
                                 BLOAT_MAX_BUBBLES, BLOAT_MAX_POPUPS, BLOAT_POPUP_INTERVAL, BLOAT_POPUP_TEXT,
-                                BLOAT_SWELL_FROM, BLOAT_SWELL_FULL, BLOAT_SWELL_MAX)
+                                BLOAT_SWELL_FROM, BLOAT_SWELL_FULL, BLOAT_SWELL_MAX, OS_COLORS, RESTORE_CLOSE_TIME,
+                                RESTORE_TIME, Color)
 from patch_panic.entities import Computer
 from patch_panic.events import EventBus
 from patch_panic.render import (POPUP_SPOTS, POPUP_TITLES, Renderer, bloat_bubbles, bloat_escape, bloat_popups,
@@ -132,3 +133,55 @@ def test_a_rebooting_infected_computer_shows_only_the_reboot(renderer):
     renderer.draw_computer(c, t=0)
     above = [(x, y) for x in range(c.x - 40, c.x + 40, 3) for y in range(c.y - 100, c.y - 42, 3)]
     assert all(renderer.surface.get_at(p)[:3] == (1, 2, 3) for p in above)  # no bubbles, no escaping pop-ups
+
+
+# --- restoring ---------------------------------------------------------------------------
+def infected(native=0, infected_for=12.0):
+    c = Computer(480, 320, native)
+    c.os, c.infected_for = BLOAT, infected_for
+    return c
+
+
+def test_a_restored_machine_is_clean_at_once_and_plays_its_boot_up():
+    c = infected()
+    c.restore()
+    assert c.is_clean and c.since_restore == 0 and c.cleared_infection == 12.0
+    c.tick(RESTORE_TIME / 2)
+    assert c.since_restore == pytest.approx(RESTORE_TIME / 2)
+    c.tick(RESTORE_TIME)
+    assert c.since_restore is None
+
+
+def test_restoring_an_ejected_os_has_no_popups_to_close(renderer):
+    c = Computer(480, 320, 0)
+    c.os = None
+    c.restore()
+    assert c.cleared_infection == 0
+    assert renderer.restore_close_time(c) == 0
+
+
+def test_retrying_a_tutorial_step_does_not_boot_every_machine():
+    world = World(5, 0, EventBus(), random.Random(5), Run().level_config(5))
+    world.reset_board()
+    assert all(c.since_restore is None for c in world.computers)
+
+
+@pytest.mark.parametrize("since", [0.0, 0.1, 0.3, 0.45, 0.8, 1.0, 1.14])
+def test_every_moment_of_a_restore_draws(renderer, since):
+    c = infected()
+    c.restore()
+    c.since_restore = since
+    renderer.draw_computer(c, t=0)
+
+
+def test_popups_close_before_the_os_boots(renderer):
+    c = infected()
+    c.restore()
+    screen = pygame.Rect(c.x - 27, c.y - 32, 54, 33)
+    c.since_restore = 0.0
+    renderer.draw_computer(c, t=0)
+    assert renderer.surface.get_at((screen.x + 1, screen.bottom - 2))[:3] == Color.BLOAT_SCREEN
+    c.since_restore = RESTORE_CLOSE_TIME + 0.01
+    renderer.draw_computer(c, t=0)
+    r, g, b = OS_COLORS[0]
+    assert renderer.surface.get_at((screen.x + 1, screen.y + 1))[:3] == (r // 5, g // 5, b // 5)

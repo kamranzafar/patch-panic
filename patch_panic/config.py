@@ -172,6 +172,13 @@ BLOAT_SWELL_FROM = 10.0      # ...before the case starts to swell
 BLOAT_SWELL_FULL = 20.0      # ...when it swells the most
 BLOAT_SWELL_MAX = 4          # pixels the case grows on each side at most
 
+# --- Restoring a computer ----------------------------------------------------------
+# Only looks: a restored machine counts as clean straight away.
+RESTORE_CLOSE_TIME = 0.4     # BloatOS's pop-ups slam shut one by one (skipped if there were none)
+RESTORE_BOOT_TIME = 0.5      # then its own OS boots: logo and a progress bar
+RESTORE_BLINK_TIME = 0.25    # and a cheerful blink
+RESTORE_TIME = RESTORE_CLOSE_TIME + RESTORE_BOOT_TIME + RESTORE_BLINK_TIME
+
 # --- Checkpoints -----------------------------------------------------------------
 def is_checkpoint(level: int) -> bool:
     """Checkpoints sit on prime levels (2, 3, 5, 7, 11, ...): reach one and a Classic run can restart there."""

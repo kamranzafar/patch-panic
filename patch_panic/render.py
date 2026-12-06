@@ -27,8 +27,8 @@ from . import sprites
 from .config import (ATTENTION_RADIUS, BLOAT, BLOAT_BUBBLES_FROM, BLOAT_ESCAPE_FROM, BLOAT_ESCAPE_PERIOD,
                      BLOAT_ESCAPE_TIME, BLOAT_MAX_BUBBLES, BLOAT_MAX_POPUPS, BLOAT_POPUP_INTERVAL, BLOAT_POPUP_TEXT,
                      BLOAT_SWELL_FROM, BLOAT_SWELL_FULL, BLOAT_SWELL_MAX, DISK_BLINK_TIME, DYING_TIME, HEIGHT,
-                     HUD_HEIGHT, INSTALL_WARN_TIME, KILL9_BLINK_TIME, KILL9_TIME, OS_COLORS, SABOTAGE_TIME,
-                     WIDTH, ZONES, Color, Gremlins, Zone,
+                     HUD_HEIGHT, INSTALL_WARN_TIME, KILL9_BLINK_TIME, KILL9_TIME, OS_COLORS, RESTORE_BLINK_TIME,
+                     RESTORE_BOOT_TIME, RESTORE_CLOSE_TIME, SABOTAGE_TIME, WIDTH, ZONES, Color, Gremlins, Zone,
                      zone_index)
 from .effects import Effects
 from .entities import Computer, Disk, Gremlin, GremlinState, Honeypot, Kill9Bomb, Point, PowerUp, Surge
@@ -346,16 +346,14 @@ class Renderer:
                 self.blit_center(self.art["no_os"], screen.center)
         elif c.os == BLOAT:
             self.draw_bloat_screen(c, screen)
+        elif c.since_restore is not None:
+            self.draw_restore(c, screen)
         else:
             self.draw_clean_screen(c, screen)
         if c.install > 0:
             bar = pygame.Rect(screen.x + 3, screen.bottom - 6, screen.w - 6, 4)
             self.surface.fill(Color.BLACK, bar)
             self.surface.fill(Color.RED, (bar.x, bar.y, bar.w * c.install, bar.h))
-        if c.flash > 0:
-            overlay = pygame.Surface(screen.size, pygame.SRCALPHA)
-            overlay.fill((255, 255, 255, int(200 * c.flash)))
-            self.surface.blit(overlay, screen)
         if self.colourblind:
             self.blit_center(self.art[f"glyph_{c.native}"], (x, y + 6))  # on the colour stripe
         if bloated:
@@ -386,6 +384,35 @@ class Renderer:
         r, g, b = OS_COLORS[c.os]
         self.surface.fill((r // 5, g // 5, b // 5), screen)
         self.blit_center(self.art[f"logo_{c.os}"], screen.center)
+
+    def restore_close_time(self, c: Computer) -> float:
+        """How long the pop-ups take to slam shut after a restore (skipped if there were none)."""
+        return 0.0 if c.cleared_infection <= 0 else RESTORE_CLOSE_TIME
+
+    def draw_restore(self, c: Computer, screen: pygame.Rect) -> None:
+        """After a restore: BloatOS's pop-ups slam shut, the machine's own OS boots, then it blinks."""
+        age, close = c.since_restore, self.restore_close_time(c)
+        if age < close:
+            popups = list(bloat_popups(c.cleared_infection))
+            closed = min(len(popups), int(age / close * (len(popups) + 1)))  # newest first; then a beat
+            self.draw_bloat_popups(c, screen, popups[:len(popups) - closed], Color.BLOAT_SCREEN)
+            if 0 < closed <= len(popups):  # a white outline where the last one slammed shut
+                i = popups[len(popups) - closed]
+                size = self._popups[(i + c.native) % len(self._popups)].get_size()
+                outline = pygame.Rect(self._popup_spot(screen, i), size).clip(screen)
+                pygame.draw.rect(self.surface, Color.WHITE, outline, 1)
+            return
+        self.draw_clean_screen(c, screen)
+        boot = (age - close) / RESTORE_BOOT_TIME
+        if boot < 1:
+            bar = pygame.Rect(screen.x + 6, screen.bottom - 6, screen.w - 12, 3)
+            self.surface.fill(Color.BLACK, bar)
+            self.surface.fill(OS_COLORS[c.os], (bar.x, bar.y, round(bar.w * boot), bar.h))
+            return
+        blink = min(1.0, (age - close - RESTORE_BOOT_TIME) / RESTORE_BLINK_TIME)
+        overlay = pygame.Surface(screen.size, pygame.SRCALPHA)
+        overlay.fill((255, 255, 255, round(200 * (1 - blink))))
+        self.surface.blit(overlay, screen)
 
     def draw_bloat_overflow(self, c: Computer, screen: pygame.Rect) -> None:
         """What spills out of a machine that has been infected a while: bubbles, then escaping pop-ups."""
