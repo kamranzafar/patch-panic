@@ -196,6 +196,7 @@ class TitleScene(MenuScene):
     def update(self, dt):
         super().update(dt)
         self._run_demo(dt)
+        self.demo_computer.tick(dt)
 
     def _run_demo(self, dt: float) -> None:
         """A scripted gremlin infecting a computer, looping forever."""

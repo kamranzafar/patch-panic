@@ -61,6 +61,7 @@ class Computer:
         self.install = 0.0            # BloatOS install progress 0..1
         self.flash = 0.0              # white flash after a restore, 1..0
         self.fried = 0.0              # seconds until reboot after a surge
+        self.infected_for = 0.0       # seconds BloatOS has been running here (0 when not infected)
 
     @property
     def rect(self) -> pygame.Rect:
@@ -96,6 +97,7 @@ class Computer:
     def tick(self, dt: float) -> None:
         self.flash = max(0.0, self.flash - dt * 2)
         self.fried = max(0.0, self.fried - dt)
+        self.infected_for = self.infected_for + dt if self.os == BLOAT else 0.0
 
 
 class GremlinState(Enum):

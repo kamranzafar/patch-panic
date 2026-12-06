@@ -158,6 +158,20 @@ class Gremlins:
     ALL = (STANDARD, SPRINTER, ARMORED, SPLITTER, SABOTEUR, SCAVENGER)
 
 
+# --- BloatOS on an infected computer ---------------------------------------------
+# Only looks: the longer a machine stays infected, the worse it gets.
+BLOAT_POPUP_INTERVAL = 1.4   # seconds between new pop-up windows on its screen
+BLOAT_MAX_POPUPS = 4         # windows open at once; after that the oldest closes for each new one
+BLOAT_POPUP_TEXT = ("FREE RAM!", "WIN $$$", "TOOLBAR+", "99%...", "UPDATE?", "CLICK ME")
+BLOAT_BUBBLES_FROM = 4.0     # seconds infected before bubbles rise out of the case
+BLOAT_MAX_BUBBLES = 3
+BLOAT_ESCAPE_FROM = 7.0      # ...before pop-ups start escaping the screen
+BLOAT_ESCAPE_PERIOD = 2.6    # seconds between escaping pop-ups
+BLOAT_ESCAPE_TIME = 1.6      # seconds one takes to float away
+BLOAT_SWELL_FROM = 10.0      # ...before the case starts to swell
+BLOAT_SWELL_FULL = 20.0      # ...when it swells the most
+BLOAT_SWELL_MAX = 4          # pixels the case grows on each side at most
+
 # --- Checkpoints -----------------------------------------------------------------
 def is_checkpoint(level: int) -> bool:
     """Checkpoints sit on prime levels (2, 3, 5, 7, 11, ...): reach one and a Classic run can restart there."""
