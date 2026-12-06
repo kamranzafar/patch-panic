@@ -14,6 +14,8 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Additional terms apply under section 7 of the GNU GPL; see ADDITIONAL-TERMS.md.
 
 # Build, launch-test and package a standalone executable for the current OS.
 #
@@ -59,7 +61,7 @@ echo "==> Launch test"
 
 echo "==> Packaging"
 mkdir -p "stage/$PKG" out
-cp -R "$APP" README.md LICENSE "stage/$PKG/"
+cp -R "$APP" README.md LICENSE ADDITIONAL-TERMS.md "stage/$PKG/"
 case "$(uname -s)" in
   Darwin)               ditto -c -k --norsrc --keepParent "stage/$PKG" "out/$PKG.zip" ;;
   MINGW*|MSYS*|CYGWIN*) (cd stage && 7z a -tzip "../out/$PKG.zip" "$PKG" > /dev/null) ;;
