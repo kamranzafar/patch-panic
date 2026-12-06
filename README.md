@@ -37,6 +37,12 @@ level and never overlapping. Click one for bonus points plus a random power-up:
 - **KILL -9** (level 14 on) – a bomb lands on the floor for 3 seconds; swat it
   to terminate every gremlin on screen (stolen disks are dropped)
 
+An infected machine gets visibly worse the longer it is left alone: pop-up
+windows pile up on its screen, then bubbles rise out of the case, pop-ups
+escape into the room, and finally the case starts to swell. Restoring its OS
+disk clears all of it: the pop-ups slam shut, the machine's own OS boots up,
+and it is counted as clean straight away.
+
 Keep at least half your machines clean to survive each level. Finish a level
 with every machine clean for a **perfect bonus** and a safety net: the next
 level lets you finish with one fewer clean machine.
@@ -71,7 +77,8 @@ A banner announces each new zone, and the level-cleared screen warns you just be
   from a surge that gets through (reboot and ejected OS), grab the patch.
 
 Settings also has a colourblind mode (a shape on every OS disk and stripe),
-screen shake, pausing when the window loses focus, background music on/off and
+screen shake, reduced motion (steady rack lights, no pulsing alarm, no bubbling,
+swelling or flickering infected machines), pausing when the window loses focus, background music on/off and
 its volume (click either half of the button, or press Left / Right), and
 rebindable keys.
 

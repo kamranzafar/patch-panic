@@ -196,6 +196,7 @@ class TitleScene(MenuScene):
     def update(self, dt):
         super().update(dt)
         self._run_demo(dt)
+        self.demo_computer.tick(dt)
 
     def _run_demo(self, dt: float) -> None:
         """A scripted gremlin infecting a computer, looping forever."""
@@ -284,6 +285,7 @@ class SettingsScene(MenuScene):
             (lambda: f"Difficulty: {settings.difficulty.label}", self._cycle_difficulty),
             (lambda: f"Colourblind shapes: {on_off(settings.colourblind)}", lambda: self._toggle("colourblind")),
             (lambda: f"Screen shake: {on_off(settings.screen_shake)}", lambda: self._toggle("screen_shake")),
+            (lambda: f"Reduced motion: {on_off(settings.reduced_motion)}", lambda: self._toggle("reduced_motion")),
             (lambda: f"Pause when window loses focus: {on_off(settings.auto_pause)}",
              lambda: self._toggle("auto_pause")),
             (lambda: f"Music: {on_off(settings.music)}", lambda: self._toggle("music")),
@@ -292,9 +294,9 @@ class SettingsScene(MenuScene):
         for action in Action:
             rows.append((lambda a=action: self._key_label(a), lambda a=action: self._start_rebind(a)))
         rows.append((lambda: "Back", self._close))
-        buttons = [self.add_button(((WIDTH - 460) // 2, 110 + i * 51, 460, 42), label, callback)
+        buttons = [self.add_button(((WIDTH - 460) // 2, 100 + i * 46, 460, 38), label, callback)
                    for i, (label, callback) in enumerate(rows)]
-        self.volume_button = buttons[5]
+        self.volume_button = buttons[6]
 
     @property
     def captures_keys(self) -> bool:

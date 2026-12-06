@@ -64,6 +64,7 @@ class Settings:
     difficulty: Difficulty = Difficulty.NORMAL
     colourblind: bool = False
     screen_shake: bool = True
+    reduced_motion: bool = False  # calm the ambience: steady lights, no pulsing, bubbling or swelling
     auto_pause: bool = True
     music: bool = True
     music_volume: int = DEFAULT_MUSIC_VOLUME  # percent, in MUSIC_VOLUME_STEP steps
@@ -90,6 +91,7 @@ class Settings:
             "difficulty": self.difficulty.name,
             "colourblind": self.colourblind,
             "screen_shake": self.screen_shake,
+            "reduced_motion": self.reduced_motion,
             "auto_pause": self.auto_pause,
             "music": self.music,
             "music_volume": self.music_volume,
@@ -104,7 +106,7 @@ class Settings:
         difficulty = data.get("difficulty")
         if isinstance(difficulty, str) and difficulty in Difficulty.__members__:
             settings.difficulty = Difficulty[difficulty]
-        for name in ("colourblind", "screen_shake", "auto_pause", "music"):
+        for name in ("colourblind", "screen_shake", "reduced_motion", "auto_pause", "music"):
             if isinstance(data.get(name), bool):
                 setattr(settings, name, data[name])
         volume = data.get("music_volume")

@@ -26,7 +26,7 @@ from enum import Enum, auto
 
 import pygame
 
-from .config import BLOAT, DISK_LIFETIME, HEIGHT, HUD_HEIGHT, WIDTH, GremlinKind, Gremlins
+from .config import BLOAT, DISK_LIFETIME, RESTORE_TIME, HEIGHT, HUD_HEIGHT, WIDTH, GremlinKind, Gremlins
 
 Point = tuple[float, float]
 
@@ -59,8 +59,10 @@ class Computer:
         self.os: int | None = native  # current OS, BLOAT, or None (ejected)
         self.targeted: Gremlin | None = None
         self.install = 0.0            # BloatOS install progress 0..1
-        self.flash = 0.0              # white flash after a restore, 1..0
+        self.since_restore: float | None = None  # seconds since a restore while its boot-up plays, else None
+        self.cleared_infection = 0.0  # how long BloatOS had been running when it was last restored
         self.fried = 0.0              # seconds until reboot after a surge
+        self.infected_for = 0.0       # seconds BloatOS has been running here (0 when not infected)
 
     @property
     def rect(self) -> pygame.Rect:
@@ -83,8 +85,9 @@ class Computer:
         return self.is_broken and not self.is_rebooting and self.native == kind
 
     def restore(self) -> None:
+        self.cleared_infection = self.infected_for if self.os == BLOAT else 0.0
         self.os = self.native
-        self.flash = 1.0
+        self.since_restore = 0.0
 
     def cable_anchor(self) -> Point:
         return self.x, self.y + 28
@@ -94,8 +97,12 @@ class Computer:
         return self.x + 46, self.y + 4
 
     def tick(self, dt: float) -> None:
-        self.flash = max(0.0, self.flash - dt * 2)
+        if self.since_restore is not None:
+            self.since_restore += dt
+            if self.since_restore >= RESTORE_TIME:
+                self.since_restore = None
         self.fried = max(0.0, self.fried - dt)
+        self.infected_for = self.infected_for + dt if self.os == BLOAT else 0.0
 
 
 class GremlinState(Enum):

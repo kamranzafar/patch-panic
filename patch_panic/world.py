@@ -288,6 +288,7 @@ class World:
         for computer in self.computers:
             computer.restore()
             computer.fried = computer.install = 0.0
+            computer.since_restore = None  # nothing to celebrate
             computer.targeted = None
         self.gremlins.clear()
         self.surges.clear()
