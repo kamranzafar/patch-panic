@@ -20,6 +20,7 @@ import random
 
 import pygame
 import pytest
+from test_tutorial import FakeApp
 
 from patch_panic import sprites
 from patch_panic.config import (OS_COLORS, ZONE_LENGTH, ZONES, Color, starts_zone, zone_for_level, zone_index,
@@ -28,6 +29,7 @@ from patch_panic.effects import Effects
 from patch_panic.events import EventBus
 from patch_panic.render import Renderer
 from patch_panic.run import Run
+from patch_panic.scenes import LevelCompleteScene, PlayScene
 from patch_panic.world import World
 
 
@@ -128,7 +130,38 @@ def test_deeper_zones_get_wall_racks_with_lights(renderer):
     assert renderer._rack_lights[2]
 
 
-# --- banners ---------------------------------------------------------------------------
+# --- banners -----------------------------------------------------------------------------
+@pytest.fixture
+def app(tmp_path):
+    return FakeApp(tmp_path)
+
+
+def test_entering_a_new_zone_shows_a_banner(app):
+    PlayScene(app, Run(), level=11)
+    assert app.effects.banner.text == "ENTERING ZONE 2: SERVER ROOM"
+
+
+def test_levels_inside_a_zone_show_no_banner(app):
+    PlayScene(app, Run(), level=12)
+    assert app.effects.banner is None
+    PlayScene(app, Run(), level=1)
+    assert app.effects.banner is None
+
+
+def test_starting_from_a_checkpoint_inside_a_zone_names_it(app):
+    PlayScene(app, Run.classic(start_level=13), level=13)
+    assert app.effects.banner.text == "ENTERING ZONE 2: SERVER ROOM"
+
+
+def test_the_level_cleared_panel_announces_the_next_zone(app):
+    world = world_at(10)
+    lines = LevelCompleteScene(app, world, Run()).panel_lines()
+    assert "Next: Zone 2: Server Room" in lines
+    assert lines[-1] == "Click to continue"
+    assert not any(line.startswith("Next: Zone") for line in LevelCompleteScene(app, world_at(9), Run()).panel_lines())
+    assert not any(line.startswith("Next: Zone") for line in LevelCompleteScene(app, world_at(50), Run()).panel_lines())
+
+
 def test_a_banner_waits_for_the_one_on_screen():
     effects = Effects()
     effects.show_banner("ENTERING ZONE 2: SERVER ROOM")

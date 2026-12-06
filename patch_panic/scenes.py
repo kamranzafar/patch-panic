@@ -35,7 +35,8 @@ import pygame
 from .achievements import ACHIEVEMENTS
 from . import __version__
 from .config import (BLOAT, COPYRIGHT, GAME_OVER_CLICK_DELAY, INITIALS_LENGTH, LEVEL_DONE_CLICK_DELAY, TITLE, WIDTH, Color,
-                     Difficulty, GameMode, checkpoints_up_to, is_checkpoint)
+                     Difficulty, GameMode, checkpoints_up_to, is_checkpoint, starts_zone, zone_index,
+                     zone_title)
 from .entities import Computer, Gremlin, GremlinState
 from .music import Mood, play_mood
 from .render import Renderer
@@ -417,6 +418,8 @@ class PlayScene(Scene):
         self.quit_button = Button(pygame.Rect(quit_rect), lambda: self.QUIT_LABEL, lambda: self.quit_run())
         self.resume_button = Button(pygame.Rect(resume_rect), lambda: "Resume (Esc)", self._resume)
         app.effects.clear()
+        if starts_zone(level) or (level == run.start_level and zone_index(level) > 0):
+            app.effects.show_banner(f"ENTERING {zone_title(level).upper()}")
 
     def make_world(self, level: int, score: int, safety: int) -> World:
         run = self.run
@@ -568,6 +571,8 @@ class LevelCompleteScene(ResultScene):
                  f"Bonus: +{world.level_bonus}"]
         if world.perfect_bonus:
             lines += [f"Perfect level: +{world.perfect_bonus}", "Safety net for the next level!"]
+        if starts_zone(world.level + 1):
+            lines.append(f"Next: {zone_title(world.level + 1)}")
         lines.append("Click to continue")
         return lines
 
